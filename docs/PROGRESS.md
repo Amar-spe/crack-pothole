@@ -50,6 +50,16 @@
 - **NEED FROM ME:** Keep Colab **H1** running & check Render **H2/H3** phone FPS; drop `training_outputs.zip` here when Colab finishes.
 - **RISKS:** Real-road GPS accuracy can be 5–15 m; visual tracker is primary dedupe layer with `(8m, 10s)` server backup.
 
+## STATUS 5 (P5 /predict + Upload UI)
+- **STATUS 5** | 2026-12-18 13:30 IST | 20.49h left
+- **DONE:** Added `POST /predict` endpoint returning exact JSON (`detections`, `image`, `inference_ms`, `model`, optional `latitude`/`longitude`), 5 MB/JPEG/PNG/rate guards, fail-closed `503` when trained weights are absent, and **Upload Image (/predict)** tab on dashboard rendering polygons, labels, confidence, and severity. Holding `git push` for 1h cadence (~14:15 IST).
+- **HOW:** `app/main.py`, `app/static/dashboard.html`, `tests/test_predict_api.py` | commits `682d421`, `82a4844`
+- **WHY:** Strict `503` when trained model is absent prevents ever returning COCO objects as fake pothole predictions; polygon canvas rendering works identically in upload and live views.
+- **VERIFIED BY:** `pytest -v` (17/17 passed in 7.33s) + `node --test` (5/5 passed).
+- **NEXT:** **P6** (field-test `/tally` helper route, audio/haptic cue on detection, `FIELD_TEST.md` generator, `data/field_test/` exporter) locally while Colab finishes, then **P4** immediately when `training_outputs.zip` arrives.
+- **NEED FROM ME:** Let Colab **H1** finish (~25–35 min) and deploy **H2** on Render (`Amar-spe/crack-pothole`) when ready so you can test phone FPS (**H3**).
+- **RISKS:** `/predict` stays in `503` safety mode until P4 loads trained `best_*.onnx` weights.
+
 ## Ideas (Parked)
 - Live FPS counter + auto-lower inference size when FPS < 5
 - Temporal smoothing of masks
