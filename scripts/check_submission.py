@@ -136,6 +136,15 @@ def run_audit(repo: Path, live_url: str | None = None, strict_readme: bool = Fal
     crk_m50 = tm.get("by_imgsz", {}).get("416", {}).get("mask", {}).get("crack", {}).get("mAP50", 0.0)
 
     has_field_test = (repo / "data" / "field_test" / "reports.geojson").is_file() and (repo / "docs" / "FIELD_TEST.md").is_file()
+    has_privacy = (repo / "app" / "privacy.py").is_file()
+    has_idb = (
+        (repo / "app" / "static" / "js" / "report_queue.js").is_file()
+        and "indexedDB" in (repo / "app" / "static" / "js" / "report_queue.js").read_text(encoding="utf-8", errors="ignore")
+    )
+    has_area_grid = (
+        (repo / "app" / "static" / "dashboard.html").is_file()
+        and "areaHealthLayer" in (repo / "app" / "static" / "dashboard.html").read_text(encoding="utf-8", errors="ignore")
+    )
     live_res = check_live_url(live_url) if live_url else {}
 
     print("=== SUBMISSION AUDIT ===")
@@ -151,7 +160,15 @@ def run_audit(repo: Path, live_url: str | None = None, strict_readme: bool = Fal
     print(f"Real road test (15%): {'PASS' if has_field_test else 'PENDING'} | field_test={'present' if has_field_test else 'awaiting >=500m walk'}")
     print(f"Datasets (10%):      {'PASS' if (repo / 'docs' / 'DATASETS.md').is_file() else 'FAIL'} | Roboflow + DeepCrack + CRACK500 documented")
     print(f"Code quality (10%):  {'PASS' if commits >= 15 and not secrets else 'FAIL'} | {commits} commits, modular app + tests")
-    print(f"Bonus (10%):         INFO | on-phone ORT Web + audio/haptic + /tally built; P8 extras next")
+    bonus_parts = [
+        "on-phone ORT Web",
+        "audio/haptic",
+        "/tally",
+        *(["privacy blur"] if has_privacy else []),
+        *(["IndexedDB offline queue"] if has_idb else []),
+        *(["50m area-health grid"] if has_area_grid else []),
+    ]
+    print(f"Bonus (10%):         {'PASS' if (has_privacy and has_idb and has_area_grid) else 'INFO'} | " + " + ".join(bonus_parts))
 
     print("\n--- AUTO-REJECT RULES ---")
     print(f"Regular commits (>1):        {'PASS' if commits >= 10 else 'FAIL'} ({commits} commits)")
