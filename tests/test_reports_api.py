@@ -10,6 +10,7 @@ from PIL import Image
 
 from app.config import Settings
 from app.main import create_app
+from app.severity import classify_severity, load_thresholds
 
 
 def _make_jpeg_bytes(color=(120, 40, 40)) -> bytes:
@@ -55,7 +56,8 @@ def test_reports_create_dedupe_ws_and_review(tmp_path: Path) -> None:
         assert r1.status_code == 201
         body1 = r1.json()
         assert body1["created"] is True
-        assert body1["report"]["severity"] == "moderate"
+        expected_sev = classify_severity("pothole", 0.04, load_thresholds(cfg.thresholds_path))
+        assert body1["report"]["severity"] == expected_sev
         rid = body1["report"]["id"]
 
         # Dashboard receives WebSocket push immediately
@@ -123,7 +125,7 @@ def test_reports_create_dedupe_ws_and_review(tmp_path: Path) -> None:
     assert csv_resp.status_code == 200
     lines = csv_resp.text.strip().splitlines()
     assert len(lines) == 2
-    assert "pothole,moderate" in lines[1]
+    assert f"pothole,{expected_sev}" in lines[1]
 
     # 6. Admin delete requires valid token
     assert client.delete("/admin/reports").status_code == 401

@@ -1,14 +1,14 @@
 {
   "pothole": {
-    "minor_if_area_below": 0.00957,
-    "severe_if_area_above": 0.05042,
-    "median": 0.02033,
-    "n": 724
+    "minor_if_area_below": 0.00195,
+    "severe_if_area_above": 0.01826,
+    "median": 0.00619,
+    "n": 2572
   },
   "crack": {
-    "minor_if_area_below": 0.00652,
-    "severe_if_area_above": 0.03589,
-    "median": 0.01767,
-    "n": 947
+    "minor_if_area_below": 0.0062,
+    "severe_if_area_above": 0.0347,
+    "median": 0.01557,
+    "n": 4185
   }
 }
