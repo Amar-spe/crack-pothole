@@ -72,7 +72,7 @@ def replay_frames(
             bgr,
             conf_thresh=conf,
             include_masks=False,
-            min_mask_area_ratio=0.0015,
+            min_mask_area_ratio=0.0005,
             max_mask_area_ratio=0.60,
             per_class_conf={"pothole": conf, "crack": min(0.95, conf + 0.05)},
         )

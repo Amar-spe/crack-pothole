@@ -91,3 +91,18 @@ test("overlapping pothole and crack are tracked independently (2 reports)", () =
   const types = new Set(emitted.map((e) => e.damageType));
   assert.deepEqual(types, new Set(["pothole", "crack"]));
 });
+
+test("defers emission while canEmit=false (waiting for GPS) and emits once GPS locks", () => {
+  const tracker = new DefectTracker({ confirmHits: 3, windowFrames: 6, maxMissed: 8 });
+  const det = [{ class: "pothole", confidence: 0.88, bbox: [100, 100, 220, 200], maskAreaRatio: 0.03 }];
+
+  // Frames 0..3: GPS not ready yet -> 0 emitted, but track kept
+  for (let f = 0; f < 4; f++) {
+    const out = tracker.update(det, 640, 480, `no_gps_${f}`, null, { canEmit: false });
+    assert.equal(out.length, 0);
+  }
+  // Frame 4: GPS locks -> emits immediately using best frame
+  const readyOut = tracker.update(det, 640, 480, "gps_locked_4", null, { canEmit: true });
+  assert.equal(readyOut.length, 1);
+  assert.equal(readyOut[0].confidence, 0.88);
+});

@@ -151,8 +151,8 @@
 
   <div class="controls">
     <select id="sizeSelect" aria-label="Model input size">
-      <option value="320" selected>320x320 (Fastest)</option>
-      <option value="416">416x416 (Sharper)</option>
+      <option value="320">320x320 (Fastest)</option>
+      <option value="416" selected>416x416 (Sharper, Auto->320)</option>
     </select>
     <select id="backendSelect" aria-label="ORT backend">
       <option value="wasm" selected>WASM (Auto Threads)</option>
@@ -237,8 +237,8 @@
     })();
 
     const tracker = new window.ClientDefectTracker.DefectTracker({
-      confirmHits: 4,
-      windowFrames: 7,
+      confirmHits: 3,
+      windowFrames: 6,
       maxMissed: 8,
     });
     const reportQueue = new window.ReportQueue.ReportQueue({
@@ -478,15 +478,12 @@
             vw,
             vh,
             snapBlob,
-            new Date().toISOString()
+            new Date().toISOString(),
+            { canEmit: Boolean(latestGps) }
           );
           for (const rep of confirmed) {
             playAlertCue(rep.damageType);
-            if (!latestGps) {
-              logLine.textContent = `Detected ${rep.damageType} — waiting for GPS fix`;
-              continue;
-            }
-            if (!rep.artifact) continue;
+            if (!latestGps || !rep.artifact) continue;
             reportQueue.enqueue({
               imageBlob: rep.artifact,
               idempotencyKey: rep.idempotencyKey,
@@ -610,7 +607,7 @@
           height: vh,
           confThresh: baseConf,
           iouThresh: 0.45,
-          minMaskAreaRatio: 0.0015,
+          minMaskAreaRatio: 0.0005,
           maxMaskAreaRatio: 0.60,
           perClassConf: trainedMode
             ? { pothole: baseConf, crack: Math.min(0.75, baseConf + 0.05) }

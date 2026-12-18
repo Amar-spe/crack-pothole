@@ -213,7 +213,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             conf_thresh=conf,
             iou_thresh=0.45,
             include_masks=True,
-            min_mask_area_ratio=0.0015,
+            min_mask_area_ratio=0.0005,
             max_mask_area_ratio=0.60,
         )
         formatted = [

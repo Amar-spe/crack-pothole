@@ -71,7 +71,8 @@
      * @param {string} [timestampIso]
      * @returns {Array} newly confirmed reports (at most 1 per track across its lifetime)
      */
-    update(detections, frameW, frameH, frameArtifact = null, timestampIso = null) {
+    update(detections, frameW, frameH, frameArtifact = null, timestampIso = null, options = {}) {
+      const canEmit = options.canEmit !== undefined ? options.canEmit : true;
       this.frameIndex += 1;
       const nowIso = timestampIso || new Date().toISOString();
       const matchedTrackIds = new Set();
@@ -142,7 +143,7 @@
         }
 
         const hitsInWindow = tr.hitHistory.reduce((acc, v) => acc + v, 0);
-        if (!tr.reported && hitsInWindow >= this.confirmHits) {
+        if (canEmit && !tr.reported && hitsInWindow >= this.confirmHits) {
           tr.reported = true;
           emitted.push({
             trackId: tr.id,
