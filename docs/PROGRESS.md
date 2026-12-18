@@ -70,6 +70,16 @@
 - **NEED FROM ME:** Confirm whether Colab Cells 10–16 produced `training_outputs.zip` (check `Downloads` or `MyDrive/beram_pothole/`). If Cell 10–16 didn't run after Cell 9 errored, run the Cell 9 recovery snippet + Cells 10–16 now!
 - **RISKS:** Make sure `results.png` and `confusion_matrix.png` are inside `training_outputs.zip` before P4.
 
+## STATUS 4 (P4 Trained Model Swap)
+- **STATUS 4** | 2026-12-18 14:52 IST | 19.12h left
+- **DONE:** Unpacked `training_outputs.zip` into `weights/`, `app/static/models/`, and `training/`; generated `training/results.png` from 80-epoch `results.csv`; synced `README.md` from `test_metrics.json` (`416`: pothole `76.8%` / crack `64.4%` Mask mAP@50; `640`: `75.4%` / `63.5%`); armed `LIVE ROAD DAMAGE MODE` on `/scanner` & `/predict`. Held locally for 1h push cadence (~15:45 IST).
+- **HOW:** `weights/*`, `app/static/models/best_{320,416}.onnx`, `training/*`, `scripts/plot_results_from_csv.py`, `scripts/sync_readme_metrics.py`, `README.md` | commits `56b6b9e`, `6ee023d`, `c22a3ba`
+- **WHY:** `best_416.onnx` beats `640` on test Mask mAP@50 (`76.8%` / `64.4%`) at 16.3 FPS Colab CPU and auto-downshifts to `best_320.onnx` if phone FPS < 5.
+- **VERIFIED BY:** `pytest -v` (20/20 passed, incl. `best_416.onnx` `/health` sha256 & `/predict`) + `node --test` (5/5 passed); `uvicorn` restarted with `best_416.onnx` live on `http://127.0.0.1:8000`.
+- **NEXT:** **P7** (`docs/DATASETS.md`, `docs/EXPLAIN.md`, `docs/DEMO_SCRIPT.md`, `scripts/check_submission.py`) locally -> push at ~15:45 IST (or sooner on your say-so for Render pre-sunset walk).
+- **NEED FROM ME:** Check `Google Drive -> MyDrive/beram_pothole/runs/road_damage_yolov8n_seg/` (or `test_eval_640/`) for `confusion_matrix.png` (it was skipped when Cell 9 errored) and share it, plus report your **Render URL & phone FPS (`H2`/`H3`)**.
+- **RISKS:** `confusion_matrix.png` is required by the submission checklist—must be added before final tag.
+
 ## Ideas (Parked)
 - Live FPS counter + auto-lower inference size when FPS < 5
 - Temporal smoothing of masks
