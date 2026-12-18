@@ -16,6 +16,7 @@ from pydantic import BaseModel
 
 from app.config import Settings, get_settings
 from app.dedupe import find_spatial_temporal_duplicate, parse_iso_utc
+from app.inference import OnnxSegPredictor
 from app.realtime import ConnectionManager
 from app.security import SlidingWindowRateLimiter, require_admin_token, validate_and_decode_image
 from app.severity import classify_severity, load_thresholds
@@ -62,6 +63,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     thresholds = load_thresholds(cfg.thresholds_path)
     ws_manager = ConnectionManager()
     rate_limiter = SlidingWindowRateLimiter(cfg.rate_limit_per_min)
+    predictor_holder: dict[str, OnnxSegPredictor | None] = {"instance": None}
+
+    def get_predictor() -> OnnxSegPredictor | None:
+        if predictor_holder["instance"] is not None:
+            return predictor_holder["instance"]
+        if cfg.model_path.is_file():
+            predictor_holder["instance"] = OnnxSegPredictor(cfg.model_path, cfg.classes)
+            return predictor_holder["instance"]
+        return None
 
     application = FastAPI(
         title="Beram Road Damage Detection API",
@@ -134,6 +144,62 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def service_worker() -> FileResponse:
         """Serve root-scoped service worker for offline asset/model caching."""
         return FileResponse(STATIC_DIR / "sw.js", media_type="application/javascript")
+
+    @application.post("/predict")
+    async def predict_image(
+        request: Request,
+        image: UploadFile = File(...),
+        latitude: float | None = Form(None),
+        longitude: float | None = Form(None),
+        conf: float = Form(0.25),
+    ) -> JSONResponse:
+        """Run server-side ONNX segmentation and return masks, confidence, and severity."""
+        rate_limiter.check(request)
+        if latitude is not None and not (-90.0 <= latitude <= 90.0):
+            raise HTTPException(status_code=422, detail="Invalid latitude")
+        if longitude is not None and not (-180.0 <= longitude <= 180.0):
+            raise HTTPException(status_code=422, detail="Invalid longitude")
+        if not (0.05 <= conf <= 0.95):
+            raise HTTPException(status_code=422, detail="conf must be in [0.05, 0.95]")
+
+        predictor = get_predictor()
+        if predictor is None:
+            raise HTTPException(
+                status_code=503,
+                detail=f"Trained model not loaded ({cfg.model_path.name}). Complete training export first.",
+            )
+
+        raw_bytes = await image.read()
+        bgr, _, img_w, img_h = validate_and_decode_image(
+            raw_bytes, image.content_type, cfg.max_upload_bytes, cfg.max_image_dim
+        )
+
+        dets, inference_ms = predictor.predict_bgr(
+            bgr, conf_thresh=conf, iou_thresh=0.45, include_masks=True
+        )
+        formatted = [
+            {
+                "class": d["class"],
+                "confidence": d["confidence"],
+                "severity": classify_severity(d["class"], d["mask_area_ratio"], thresholds),
+                "mask_area_ratio": d["mask_area_ratio"],
+                "bbox": d["bbox"],
+                "polygon": d["polygon"],
+            }
+            for d in dets
+        ]
+
+        payload: dict[str, object] = {
+            "detections": formatted,
+            "image": {"width": img_w, "height": img_h},
+            "inference_ms": inference_ms,
+            "model": cfg.model_path.name,
+        }
+        if latitude is not None:
+            payload["latitude"] = latitude
+        if longitude is not None:
+            payload["longitude"] = longitude
+        return JSONResponse(status_code=200, content=payload)
 
     @application.get("/reports")
     def list_reports(limit: int = 500, since_id: int = 0) -> dict[str, object]:
