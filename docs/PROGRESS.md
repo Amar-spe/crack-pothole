@@ -100,6 +100,16 @@
 - **NEED FROM ME:** Dry-run/final walk test on mobile after `v2` push completes; >=500m daylight walk at 07:20 IST tomorrow.
 - **RISKS:** Only `Real road test` / `H4-H6` remain pending for tomorrow morning's walk.
 
+## STATUS 4c (`YOLOv8n-seg` vs `YOLOv8s-seg` Comparison, INT8 Benchmark & Calibration)
+- **STATUS 4c** | 2026-12-18 22:08 IST | 11.8h left
+- **DONE:** Completed 50-epoch `YOLOv8s-seg v2` run on RTX 3050, ran INT8 dynamic quantization benchmark (`13.06 MB` FP32 `86.99ms` vs `3.55 MB` INT8 `110.57ms`), ran `1,017`-image validation F1/F0.5 confidence calibration (`weights/confidence_thresholds.json`), and archived `training/yolov8s_v2_experiment/` + `n-vs-s` comparison in `README.md` & `training/training_report.md`.
+- **HOW:** `weights/confidence_thresholds.json`, `training/calibration_and_int8.json`, `training/yolov8s_v2_experiment/`, `training/training_report.md`, `scripts/sync_readme_metrics.py`, `README.md`
+- **WHY:** Verified empirically that `YOLOv8n-seg v2` outperforms `YOLOv8s-seg v2` at `416px` overall Mask mAP@50 (`59.6%` vs `59.4%`) while running `3.2x` faster (`28.8` vs `8.9` CPU FPS) and staying `13.06 MB` for mobile browser inference.
+- **VERIFIED BY:** `pytest` (28/28 passed), `node --test` (6/6 passed), `check_submission.py --live-url http://127.0.0.1:8000` (`19/19` files, `0` secrets, live endpoints 200 OK).
+- **NEXT:** Push hourly batch (`~22:10 IST`), finalize pre-sleep verification so tomorrow morning starts smoothly at `07:20 IST` for the `>= 500 m` daylight road walk (`H4`/`H5`).
+- **NEED FROM ME:** Keep laptop/phone charged for `07:20 IST` daylight walk; open `/scanner` on phone + `/tally` on helper phone (or review recorded video afterwards).
+- **RISKS:** Only `Real road test` (`H4`), demo video (`H5`), and Google Form (`H6`) remain for tomorrow morning.
+
 ## Ideas (Parked)
 - Live FPS counter + auto-lower inference size when FPS < 5
 - Temporal smoothing of masks

@@ -31,7 +31,7 @@ Real-time road pothole and crack instance segmentation system (`pothole`, `crack
 - **Architecture:** `YOLOv8n-seg` (`yolov8n-seg.pt`, COCO-pretrained, 2 classes: `pothole`, `crack`)
 - **Environment:** NVIDIA GeForce RTX 3050 6GB GPU (`torch 2.6.0+cu124`), `imgsz=640`, `batch=16`, `epochs=55`, cosine LR, `close_mosaic=15`, `cls=0.8`
 - **Augmentations (train only):** Horizontal flip (`0.5`), mosaic (`1.0`, disabled last 15 epochs), scale (`0.5`), HSV jitter, Albumentations `RandomBrightnessContrast` (`p=0.45`), and `MotionBlur` (`kernel 3–11, p=0.30`)
-- **Deployed ONNX Size:** `416x416` primary (`best_416.onnx`, 13.06 MB, **24.8 FPS** CPU ONNX Runtime) with automatic fallback to `320x320` (`best_320.onnx`, **41.1 FPS** CPU) if phone FPS dips below `5`.
+- **Deployed ONNX Size:** `416x416` primary (`best_416.onnx`, 13.06 MB, **28.8 FPS** CPU ONNX Runtime) with automatic fallback to `320x320` (`best_320.onnx`, **53.6 FPS** CPU) if phone FPS dips below `5`.
 
 ### Held-Out Test Set Mask Metrics (495 Images — Never Seen in Training)
 | Eval Size | Class | Precision | Recall | Mask mAP@50 | Mask mAP@50-95 |
@@ -52,6 +52,13 @@ Real-time road pothole and crack instance segmentation system (`pothole`, `crack
 | `cpu_onnx_416` | cpu (onnxruntime) | 416 | 34.7 ms | 28.8 | 26.5 |
 | `cpu_onnx_640` | cpu (onnxruntime) | 640 | 74.63 ms | 13.4 | 12.9 |
 | `rtx3050_pt_416` | cuda:0 (RTX 3050 6GB) | 416 | 4.07 ms | 245.6 | 138.6 |
+
+### Model Size vs Speed Comparison (`YOLOv8n-seg v2` vs `YOLOv8s-seg v2` on 495-Image Test Split)
+| Model | Eval Size | ONNX Size | CPU FPS | All Mask mAP@50 | `pothole` mAP@50 | `crack` mAP@50 | Decision |
+|---|---|---:|---:|---:|---:|---:|---|
+| `YOLOv8n-seg v2` | 416x416 | 13.06 MB | **28.8 FPS** | **59.6%** | 59.5% | **59.7%** | **Deployed primary** (fastest + highest `416` mAP & Precision) |
+| `YOLOv8s-seg v2` | 416x416 | 45.09 MB | 8.9 FPS | 59.4% | 61.3% | 57.6% | Too heavy (`3.5x` MB, `3.2x` slower) for same `416` mAP |
+| `YOLOv8s-seg v2` | 640x640 | 45.18 MB | 3.8 FPS | 60.2% | **65.8%** | 54.7% | Below 5 FPS mobile budget |
 
 - **Deployed Phone FPS:** *Pending H3 live phone measurement*
 

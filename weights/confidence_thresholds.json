@@ -1,0 +1,17 @@
+{
+  "source": "validation_split_1017_images_at_416px",
+  "pothole": {
+    "default_live_conf": 0.40,
+    "best_f1_conf": 0.314,
+    "best_f05_conf": 0.44,
+    "f05_precision": 0.818,
+    "f05_recall": 0.468
+  },
+  "crack": {
+    "default_live_conf": 0.45,
+    "best_f1_conf": 0.346,
+    "best_f05_conf": 0.551,
+    "f05_precision": 0.848,
+    "f05_recall": 0.389
+  }
+}

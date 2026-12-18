@@ -1,0 +1,34 @@
+{
+  "fp32_416": {
+    "file": "best_416.onnx",
+    "size_mb": 13.06,
+    "avg_ms": 86.99,
+    "fps": 11.5,
+    "total_dets_on_sample": 20
+  },
+  "int8_416": {
+    "file": "best_416_int8.onnx",
+    "size_mb": 3.55,
+    "avg_ms": 110.57,
+    "fps": 9.0,
+    "total_dets_on_sample": 20
+  },
+  "val_conf_calibration": {
+    "pothole": {
+      "best_f05_conf": 0.44,
+      "f05_precision": 0.818,
+      "f05_recall": 0.468,
+      "best_f1_conf": 0.314,
+      "f1_precision": 0.724,
+      "f1_recall": 0.569
+    },
+    "crack": {
+      "best_f05_conf": 0.551,
+      "f05_precision": 0.848,
+      "f05_recall": 0.389,
+      "best_f1_conf": 0.346,
+      "f1_precision": 0.742,
+      "f1_recall": 0.463
+    }
+  }
+}

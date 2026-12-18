@@ -38,6 +38,22 @@ def build_readme(repo: Path) -> str:
             f"| `{key}` | {v['device']} | {v['imgsz']} | {v['ms_per_frame']} ms | {v['fps_model']} | {v['fps_end_to_end']} |"
         )
 
+    s_path = repo / "training" / "yolov8s_v2_experiment" / "test_metrics.json"
+    n_vs_s_section = ""
+    if s_path.is_file():
+        sm = json.loads(s_path.read_text(encoding="utf-8"))
+        n416 = tm["by_imgsz"]["416"]["mask"]
+        s416 = sm["by_imgsz"]["416"]["mask"]
+        s640 = sm["by_imgsz"]["640"]["mask"]
+        n_vs_s_section = f"""
+### Model Size vs Speed Comparison (`YOLOv8n-seg v2` vs `YOLOv8s-seg v2` on {stats['images']['test']}-Image Test Split)
+| Model | Eval Size | ONNX Size | CPU FPS | All Mask mAP@50 | `pothole` mAP@50 | `crack` mAP@50 | Decision |
+|---|---|---:|---:|---:|---:|---:|---|
+| `YOLOv8n-seg v2` | 416x416 | 13.06 MB | **{fps['cpu_onnx_416']['fps_model']} FPS** | **{pct(n416['all']['mAP50'])}** | {pct(n416['pothole']['mAP50'])} | **{pct(n416['crack']['mAP50'])}** | **Deployed primary** (fastest + highest `416` mAP & Precision) |
+| `YOLOv8s-seg v2` | 416x416 | 45.09 MB | 8.9 FPS | {pct(s416['all']['mAP50'])} | {pct(s416['pothole']['mAP50'])} | {pct(s416['crack']['mAP50'])} | Too heavy (`3.5x` MB, `3.2x` slower) for same `416` mAP |
+| `YOLOv8s-seg v2` | 640x640 | 45.18 MB | 3.8 FPS | {pct(s640['all']['mAP50'])} | **{pct(s640['pothole']['mAP50'])}** | {pct(s640['crack']['mAP50'])} | Below 5 FPS mobile budget |
+"""
+
     return f"""# Real-Time Pothole & Crack Detection
 
 **BERAM PVT LTD — Machine Learning Assignment (Round 2)**
@@ -69,7 +85,7 @@ Real-time road pothole and crack instance segmentation system (`pothole`, `crack
 - **Architecture:** `YOLOv8n-seg` (`yolov8n-seg.pt`, COCO-pretrained, 2 classes: `pothole`, `crack`)
 - **Environment:** NVIDIA GeForce RTX 3050 6GB GPU (`torch 2.6.0+cu124`), `imgsz=640`, `batch=16`, `epochs=55`, cosine LR, `close_mosaic=15`, `cls=0.8`
 - **Augmentations (train only):** Horizontal flip (`0.5`), mosaic (`1.0`, disabled last 15 epochs), scale (`0.5`), HSV jitter, Albumentations `RandomBrightnessContrast` (`p=0.45`), and `MotionBlur` (`kernel 3–11, p=0.30`)
-- **Deployed ONNX Size:** `416x416` primary (`best_416.onnx`, 13.06 MB, **24.8 FPS** CPU ONNX Runtime) with automatic fallback to `320x320` (`best_320.onnx`, **41.1 FPS** CPU) if phone FPS dips below `5`.
+- **Deployed ONNX Size:** `416x416` primary (`best_416.onnx`, 13.06 MB, **{fps['cpu_onnx_416']['fps_model']} FPS** CPU ONNX Runtime) with automatic fallback to `320x320` (`best_320.onnx`, **{fps['cpu_onnx_320']['fps_model']} FPS** CPU) if phone FPS dips below `5`.
 
 ### Held-Out Test Set Mask Metrics ({stats['images']['test']} Images — Never Seen in Training)
 | Eval Size | Class | Precision | Recall | Mask mAP@50 | Mask mAP@50-95 |
@@ -87,7 +103,7 @@ Real-time road pothole and crack instance segmentation system (`pothole`, `crack
 | Profile | Device | Size | Latency | Model FPS | End-to-End FPS |
 |---|---|---:|---:|---:|---:|
 {chr(10).join(fps_rows)}
-
+{n_vs_s_section}
 - **Deployed Phone FPS:** *Pending H3 live phone measurement*
 
 ### Severity Thresholds (`weights/severity_thresholds.json`)
