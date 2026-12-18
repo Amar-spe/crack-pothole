@@ -155,9 +155,13 @@
       <option value="416">416x416 (Sharper)</option>
     </select>
     <select id="backendSelect" aria-label="ORT backend">
-      <option value="wasm" selected>WASM (SIMD+Threads)</option>
+      <option value="wasm" selected>WASM (Auto Threads)</option>
       <option value="webgpu">WebGPU (fallback WASM)</option>
     </select>
+    <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;">
+      Conf <span id="confLabel">0.20</span>
+      <input id="confSlider" type="range" min="0.10" max="0.60" step="0.05" value="0.20" style="width:90px;" />
+    </label>
     <button id="muteBtn" type="button" title="Toggle audio/vibration cue">Sound: ON</button>
     <button id="toggleBtn" class="primary">Start Camera</button>
   </div>
@@ -207,6 +211,8 @@
     const toggleBtn = document.getElementById("toggleBtn");
     const sizeSelect = document.getElementById("sizeSelect");
     const backendSelect = document.getElementById("backendSelect");
+    const confSlider = document.getElementById("confSlider");
+    const confLabel = document.getElementById("confLabel");
     const modeBanner = document.getElementById("modeBanner");
     const fpsVal = document.getElementById("fpsVal");
     const msVal = document.getElementById("msVal");
@@ -215,6 +221,10 @@
     const repVal = document.getElementById("repVal");
     const statusText = document.getElementById("statusText");
     const logLine = document.getElementById("logLine");
+
+    confSlider.addEventListener("input", () => {
+      confLabel.textContent = Number(confSlider.value).toFixed(2);
+    });
 
     const deviceId = (() => {
       const key = "beram_device_id";
@@ -241,6 +251,7 @@
 
     let trainedMode = false;
     let worker = null;
+    let workerMode = null;
     let running = false;
     let busy = false;
     let stream = null;
@@ -305,7 +316,7 @@
       trainedMode = false;
       logLine.textContent = "Ready in COCO FPS benchmark mode. Tap Start Camera to test phone FPS at 320 & 416.";
     }
-    checkModelAvailability();
+    let modelCheckPromise = checkModelAvailability();
 
     function updateCoiBadge(threads) {
       const iso = Boolean(window.crossOriginIsolated);
@@ -369,8 +380,13 @@
     }
 
     function initWorker() {
-      if (!worker) {
-        worker = new Worker("/static/js/ort_worker.js");
+      const imgsz = parseInt(sizeSelect.value, 10);
+      const backend = backendSelect.value;
+      const mode = backend === "webgpu" ? "webgpu" : "wasm";
+      if (!worker || workerMode !== mode) {
+        if (worker) worker.terminate();
+        worker = new Worker(`/static/js/ort_worker.js?mode=${mode}`);
+        workerMode = mode;
         worker.onmessage = onWorkerMessage;
         worker.onerror = (e) => {
           statusText.textContent = "Worker error";
@@ -378,8 +394,6 @@
           busy = false;
         };
       }
-      const imgsz = parseInt(sizeSelect.value, 10);
-      const backend = backendSelect.value;
       const modelUrl = trainedMode ? TRAINED_MODELS[String(imgsz)] : BENCH_MODELS[String(imgsz)];
       const classNames = trainedMode ? ROAD_CLASSES : COCO_CLASSES;
 
@@ -452,8 +466,8 @@
 
         drawDetections(msg.detections, msg.letterbox);
 
-        const vw = video.videoWidth || 640;
-        const vh = video.videoHeight || 480;
+        const vw = msg.letterbox ? msg.letterbox.origW : (video.videoWidth || 640);
+        const vh = msg.letterbox ? msg.letterbox.origH : (video.videoHeight || 480);
         if (trainedMode) {
           const snapshotPromise = msg.detections.length > 0 ? captureAnnotatedBlob() : Promise.resolve(null);
           const snapBlob = await snapshotPromise;
@@ -488,13 +502,19 @@
 
         const st = tracker.getStats();
         statusText.textContent = `${msg.backend.toUpperCase()} ${msg.imgsz}px | det=${msg.detections.length} trk=${st.activeTracks}`;
+        if (msg.detections.length === 0 && msg.peak) {
+          logLine.textContent = `Running (${msg.backend}) — top raw score: ${msg.peak.class} ${(msg.peak.confidence * 100).toFixed(0)}% (below conf=${Number(confSlider.value).toFixed(2)})`;
+        } else if (msg.detections.length > 0) {
+          const top = msg.detections[0];
+          logLine.textContent = `Detected ${msg.detections.length}: ${top.class} ${(top.confidence * 100).toFixed(0)}%`;
+        }
         if (running) requestAnimationFrame(pumpFrame);
       }
     }
 
     function drawDetections(detections, info) {
-      const vw = video.videoWidth || 640;
-      const vh = video.videoHeight || 480;
+      const vw = info ? info.origW : (video.videoWidth || 640);
+      const vh = info ? info.origH : (video.videoHeight || 480);
       if (overlay.width !== vw || overlay.height !== vh) {
         overlay.width = vw;
         overlay.height = vh;
@@ -560,12 +580,16 @@
         if (running && !busy) requestAnimationFrame(pumpFrame);
         return;
       }
-      const vw = video.videoWidth;
-      const vh = video.videoHeight;
-      if (!vw || !vh) {
+      const rawW = video.videoWidth;
+      const rawH = video.videoHeight;
+      if (!rawW || !rawH) {
         requestAnimationFrame(pumpFrame);
         return;
       }
+      // Cap grab canvas at 640px max side so high-res phone cameras stay fast
+      const capScale = Math.min(1, 640 / Math.max(rawW, rawH));
+      const vw = Math.round(rawW * capScale);
+      const vh = Math.round(rawH * capScale);
       if (grabCanvas.width !== vw || grabCanvas.height !== vh) {
         grabCanvas.width = vw;
         grabCanvas.height = vh;
@@ -581,7 +605,7 @@
           rgbaBuffer: imageData.data.buffer,
           width: vw,
           height: vh,
-          confThresh: 0.3,
+          confThresh: parseFloat(confSlider.value) || 0.2,
           iouThresh: 0.45,
         },
         [imageData.data.buffer]
@@ -590,6 +614,8 @@
 
     async function startCamera() {
       try {
+        statusText.textContent = "Checking model...";
+        await modelCheckPromise;
         stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { ideal: "environment" }, width: { ideal: 640 }, height: { ideal: 480 } },
           audio: false,

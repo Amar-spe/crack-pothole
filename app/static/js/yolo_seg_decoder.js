@@ -90,6 +90,8 @@
     }
 
     const candidates = [];
+    let peakScore = 0;
+    let peakCls = 0;
     for (let j = 0; j < numAnchors; j++) {
       let bestCls = 0;
       let bestScore = -1;
@@ -99,6 +101,10 @@
           bestScore = s;
           bestCls = c;
         }
+      }
+      if (bestScore > peakScore) {
+        peakScore = bestScore;
+        peakCls = bestCls;
       }
       if (bestScore < confThresh) continue;
 
@@ -121,7 +127,14 @@
       });
     }
 
-    if (candidates.length === 0) return [];
+    if (candidates.length === 0) {
+      const dets = [];
+      dets.peak = {
+        class: (classNames && classNames[peakCls]) || `class_${peakCls}`,
+        confidence: Math.round(peakScore * 1000) / 1000,
+      };
+      return dets;
+    }
     const kept = nmsClassAware(candidates, iouThresh, maxDet);
     const protoPlane = protoH * protoW;
     const protoScaleX = protoW / info.imgsz;

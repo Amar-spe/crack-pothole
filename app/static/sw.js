@@ -1,10 +1,8 @@
-const CACHE_NAME = "beram-ort-v2";
+const CACHE_NAME = "beram-ort-v3";
 const PRECACHE_ASSETS = [
-  "/static/vendor/ort/ort.all.min.js",
+  "/static/vendor/ort/ort.wasm.min.js",
   "/static/vendor/ort/ort-wasm-simd-threaded.mjs",
   "/static/vendor/ort/ort-wasm-simd-threaded.wasm",
-  "/static/vendor/ort/ort-wasm-simd-threaded.jsep.mjs",
-  "/static/vendor/ort/ort-wasm-simd-threaded.jsep.wasm",
   "/static/js/yolo_seg_decoder.js",
   "/static/js/client_tracker.js",
   "/static/js/report_queue.js",

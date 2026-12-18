@@ -1,16 +1,18 @@
 /**
  * Web Worker running ONNX Runtime Web inference off the main UI thread.
+ * Uses slim ort.wasm.min.js (11MB wasm vs 22MB jsep) by default with single-thread fallback.
  */
 /* global importScripts, ort, YoloSegDecoder */
 
-importScripts("/static/vendor/ort/ort.all.min.js");
+const useWebGpu = typeof location !== "undefined" && location.search.includes("mode=webgpu");
+importScripts(useWebGpu ? "/static/vendor/ort/ort.all.min.js" : "/static/vendor/ort/ort.wasm.min.js");
 importScripts("/static/js/yolo_seg_decoder.js");
 
 let session = null;
 let inputName = "images";
 let activeModelUrl = null;
 let activeBackend = "wasm";
-let activeImgsz = 320;
+let activeImgsz = 416;
 let classNames = [];
 
 function letterboxRgbaToNchw(rgbaBytes, origW, origH, info) {
@@ -41,43 +43,52 @@ function letterboxRgbaToNchw(rgbaBytes, origW, origH, info) {
   return out;
 }
 
+async function createSessionWithFallback(modelUrl, preferredBackend) {
+  ort.env.wasm.wasmPaths = "/static/vendor/ort/";
+  ort.env.wasm.simd = true;
+
+  const canThread = Boolean(self.crossOriginIsolated);
+  const desiredThreads = canThread
+    ? Math.min(4, Math.max(1, (self.navigator && self.navigator.hardwareConcurrency) || 2))
+    : 1;
+
+  const attempts = [];
+  if (preferredBackend === "webgpu") {
+    attempts.push({ ep: ["webgpu"], threads: desiredThreads, label: "webgpu" });
+  }
+  if (desiredThreads > 1) {
+    attempts.push({ ep: ["wasm"], threads: desiredThreads, label: "wasm-mt" });
+  }
+  attempts.push({ ep: ["wasm"], threads: 1, label: "wasm-1t" });
+
+  let lastErr = null;
+  for (const att of attempts) {
+    try {
+      ort.env.wasm.numThreads = att.threads;
+      const sess = await ort.InferenceSession.create(modelUrl, {
+        executionProviders: att.ep,
+        graphOptimizationLevel: "all",
+      });
+      return { sess, usedBackend: att.label, numThreads: att.threads };
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error("Failed to initialize ONNX Runtime Web session");
+}
+
 async function initSession(modelUrl, imgsz, preferredBackend, labels) {
   if (
     session &&
     activeModelUrl === modelUrl &&
-    activeBackend === preferredBackend &&
+    activeBackend.startsWith(preferredBackend) &&
     activeImgsz === imgsz
   ) {
-    return { modelUrl, imgsz, backend: activeBackend };
+    return { modelUrl, imgsz, backend: activeBackend, numThreads: ort.env.wasm.numThreads };
   }
 
-  ort.env.wasm.wasmPaths = "/static/vendor/ort/";
-  ort.env.wasm.simd = true;
-  ort.env.wasm.numThreads = self.crossOriginIsolated
-    ? Math.min(4, Math.max(1, (self.navigator && self.navigator.hardwareConcurrency) || 2))
-    : 1;
-
-  const providers =
-    preferredBackend === "webgpu" ? ["webgpu", "wasm"] : ["wasm"];
-
-  let usedBackend = preferredBackend;
-  try {
-    session = await ort.InferenceSession.create(modelUrl, {
-      executionProviders: providers,
-      graphOptimizationLevel: "all",
-    });
-  } catch (err) {
-    if (preferredBackend === "webgpu") {
-      usedBackend = "wasm";
-      session = await ort.InferenceSession.create(modelUrl, {
-        executionProviders: ["wasm"],
-        graphOptimizationLevel: "all",
-      });
-    } else {
-      throw err;
-    }
-  }
-
+  const { sess, usedBackend, numThreads } = await createSessionWithFallback(modelUrl, preferredBackend);
+  session = sess;
   inputName = session.inputNames[0];
   activeModelUrl = modelUrl;
   activeBackend = usedBackend;
@@ -88,7 +99,7 @@ async function initSession(modelUrl, imgsz, preferredBackend, labels) {
     modelUrl,
     imgsz,
     backend: usedBackend,
-    numThreads: ort.env.wasm.numThreads,
+    numThreads,
     crossOriginIsolated: Boolean(self.crossOriginIsolated),
   };
 }
@@ -136,7 +147,7 @@ self.onmessage = async (event) => {
         info,
         classNames,
         {
-          confThresh: msg.confThresh ?? 0.3,
+          confThresh: msg.confThresh ?? 0.2,
           iouThresh: msg.iouThresh ?? 0.45,
           maxDet: 25,
           computeFrameMask: false,
@@ -159,6 +170,7 @@ self.onmessage = async (event) => {
         type: "result",
         frameId: msg.frameId,
         detections: serialized,
+        peak: detections.peak || (serialized[0] ? { class: serialized[0].class, confidence: serialized[0].confidence } : null),
         letterbox: info,
         inferenceMs: Math.round(inferenceMs * 10) / 10,
         backend: activeBackend,
