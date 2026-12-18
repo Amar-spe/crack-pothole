@@ -90,6 +90,16 @@
 - **NEED FROM ME:** 1) Grab **`confusion_matrix.png`** from Google Drive (`MyDrive/beram_pothole/runs/road_damage_yolov8n_seg/` or `test_eval_640/`). 2) Share your **Render URL & phone FPS (`H2`/`H3`)** once Render finishes building `84dc52f`.
 - **RISKS:** `training/confusion_matrix.png` flagged FAIL in `check_submission.py` until added; `Real road test` & `README` Pending markers clear after `H4`/`H5`.
 
+## STATUS 4b + STATUS 8 (Local RTX 3050 Weight Improvement + P8 Bonus)
+- **STATUS 4b + 8** | 2026-12-18 20:00 IST | 14.0h left
+- **DONE:** Implemented P8 Bonus (`app/privacy.py` OpenCV Haar blur, IndexedDB offline `ReportQueue`, 50m Area Health grid on `/dashboard`), GeoJSON/CSV exports, and GitHub Actions CI. Built clean 5,119-image `road_damage_v2` dataset (after fixing Roboflow class `'0'` mapping + adding 46 pure clean-road negatives). Trained `YOLOv8n-seg v2` on local RTX 3050 (55 epochs), generated `training/confusion_matrix.png` and `training/results.png`, and promoted weights.
+- **HOW:** `weights/best.pt`, `weights/best_{320,416,640}.onnx`, `app/static/models/best_{320,416}.onnx`, `training/confusion_matrix.png`, `training/results.png`, `training/test_metrics.json`, `training/training_report.md`, `app/privacy.py`, `app/static/js/report_queue.js`, `app/static/dashboard.html`, `.github/workflows/ci.yml`
+- **WHY:** Multi-dataset training + clean road negatives lifted 416px test Mask mAP@50 from `43.3% / 52.2%` (`baseline_n` evaluated on the 495-image `v2` test set) to **`59.5%` pothole / `59.7%` crack** (`70.7%` Mask Precision).
+- **VERIFIED BY:** `pytest` (27/27 passed), `node --test` (6/6 passed), `check_submission.py --live-url http://127.0.0.1:8000` (`19/19` files present, `0` secrets, all endpoints 200 OK).
+- **NEXT:** Train `YOLOv8s-seg v2` (50 epochs) on RTX 3050 for `n-vs-s` comparison (`mAP vs FPS` + INT8 quantization check), push hourly batch at ~20:09 IST.
+- **NEED FROM ME:** Dry-run/final walk test on mobile after `v2` push completes; >=500m daylight walk at 07:20 IST tomorrow.
+- **RISKS:** Only `Real road test` / `H4-H6` remain pending for tomorrow morning's walk.
+
 ## Ideas (Parked)
 - Live FPS counter + auto-lower inference size when FPS < 5
 - Temporal smoothing of masks

@@ -28,8 +28,8 @@ def build_readme(repo: Path) -> str:
         inst = stats["instances"][sp]
         bs = stats["by_source"][sp]
         split_rows.append(
-            f"| {sp} | {img_n} | {iwc['pothole']} | {iwc['crack']} | {inst['pothole']} | {inst['crack']} | "
-            f"{bs.get('roboflow', 0)} / {bs.get('deepcrack', 0)} / {bs.get('crack500', 0)} |"
+            f"| {sp} | {img_n} | {iwc['pothole']} | {iwc['crack']} | {iwc.get('background', 0)} | {inst['pothole']} | {inst['crack']} | "
+            f"{bs.get('roboflow', 0)} / {bs.get('hf_pothole', 0)} / {bs.get('deepcrack', 0)} / {bs.get('crack500', 0)} |"
         )
 
     fps_rows = []
@@ -42,33 +42,36 @@ def build_readme(repo: Path) -> str:
 
 **BERAM PVT LTD — Machine Learning Assignment (Round 2)**
 
-Real-time road pothole and crack instance segmentation system (`pothole`, `crack`). Live inference runs on the phone browser via **ONNX Runtime Web** inside a cross-origin-isolated Web Worker (`>= 5 FPS`), paired with a lightweight FastAPI server (`onnxruntime` + `numpy`, no PyTorch in production), two-layer deduplication, mask-area severity classification, and a live WebSocket Leaflet map dashboard.
+Real-time road pothole and crack instance segmentation system (`pothole`, `crack`). Live inference runs on the phone browser via **ONNX Runtime Web** inside a cross-origin-isolated Web Worker (`>= 5 FPS`), paired with a lightweight FastAPI server (`onnxruntime` + `numpy`, no PyTorch in production), two-layer deduplication, mask-area severity classification, OpenCV Haar privacy blur, IndexedDB offline queueing, and a live WebSocket Leaflet map dashboard.
 
 ## Live Links & Endpoints
-- **Live Map Dashboard & Upload UI (`POST /predict`):** `/` *(deploy link added after Render sync)*
-- **Live Phone Camera Scanner:** `/scanner` (COOP/COEP isolated for multi-threaded WASM)
-- **Helper Ground-Truth Tally:** `/tally`
+- **Live Map Dashboard & Upload UI (`POST /predict`):** https://beram-crack-pothole.onrender.com/
+- **Live Phone Camera Scanner:** https://beram-crack-pothole.onrender.com/scanner (COOP/COEP isolated for multi-threaded WASM)
+- **Helper Ground-Truth Tally:** https://beram-crack-pothole.onrender.com/tally
+- **Exports:** `/reports/export.geojson` & `/reports/export.csv`
 - **API Health:** `/health` | **OpenAPI Docs:** `/docs`
 
 ## Datasets & Licences
 | Dataset | Class | Licence | Why Used |
 |---|---|---|---|
 | Roboflow *Potholes Detection Segmentation* (`project-uyrxf`) | `pothole` (0) | CC BY 4.0 | Polygon-ready street-level pothole masks; augmented duplicates collapsed per group before splitting |
+| Roboflow *Potholes and Roads Instance Segmentation* | `pothole` (0) + `road` (neg) | CC BY 4.0 | Diverse street pothole polygons + 46 verified clean-road negative images (`train` only) to curb false positives |
+| Hugging Face `keremberke/pothole-segmentation` | `pothole` (0) | MIT / Roboflow CC BY 4.0 | Additional COCO-format pothole polygons |
 | DeepCrack (Liu et al., Neurocomputing 2019) | `crack` (1) | Non-commercial research/educational use only | High-resolution pavement crack binary masks grouped by source photo |
 | CRACK500 (Yang et al., IEEE T-ITS 2019) | `crack` (1) | Academic use (no explicit licence stated; cite paper) | Diverse real road crack patches; capped via `--crack-ratio 2.0` so cracks do not overwhelm potholes |
 
 ### Group-Aware Split (70% Train / 20% Val / 10% Test — Done First)
-| Split | Images | Pothole Images | Crack Images | Pothole Inst. | Crack Inst. | Roboflow / DeepCrack / CRACK500 |
-|---|---:|---:|---:|---:|---:|---|
+| Split | Images | Pothole Img | Crack Img | Clean Road BG | Pothole Inst. | Crack Inst. | RF / HF / DeepCrack / CRACK500 |
+|---|---:|---:|---:|---:|---:|---:|---|
 {chr(10).join(split_rows)}
 
 ## Model, Training & Test Results
 - **Architecture:** `YOLOv8n-seg` (`yolov8n-seg.pt`, COCO-pretrained, 2 classes: `pothole`, `crack`)
-- **Environment:** Google Colab Tesla T4 GPU, `imgsz=640`, `batch=16`, `epochs=80` (best epoch `79`, cosine LR, curve flattened `+0.008` mAP@50-95 over last 10 epochs)
-- **Augmentations (train only):** Horizontal flip (`0.5`), mosaic (`1.0`, disabled last 10 epochs), scale (`0.5`), HSV jitter, Albumentations `RandomBrightnessContrast` (`p=0.5`), and `MotionBlur` (`kernel 3–11, p=0.35`)
-- **Deployed ONNX Size:** `416x416` primary (`best_416.onnx`, higher test Mask mAP@50 than `640` and `16.3 FPS` Colab CPU) with automatic fallback to `320x320` (`best_320.onnx`) if phone FPS dips below `5`.
+- **Environment:** NVIDIA GeForce RTX 3050 6GB GPU (`torch 2.6.0+cu124`), `imgsz=640`, `batch=16`, `epochs=55`, cosine LR, `close_mosaic=15`, `cls=0.8`
+- **Augmentations (train only):** Horizontal flip (`0.5`), mosaic (`1.0`, disabled last 15 epochs), scale (`0.5`), HSV jitter, Albumentations `RandomBrightnessContrast` (`p=0.45`), and `MotionBlur` (`kernel 3–11, p=0.30`)
+- **Deployed ONNX Size:** `416x416` primary (`best_416.onnx`, 13.06 MB, **24.8 FPS** CPU ONNX Runtime) with automatic fallback to `320x320` (`best_320.onnx`, **41.1 FPS** CPU) if phone FPS dips below `5`.
 
-### Held-Out Test Set Mask Metrics (77 Images — Never Seen in Training)
+### Held-Out Test Set Mask Metrics ({stats['images']['test']} Images — Never Seen in Training)
 | Eval Size | Class | Precision | Recall | Mask mAP@50 | Mask mAP@50-95 |
 |---|---|---:|---:|---:|---:|
 {metric_row("640", "all")}
@@ -78,9 +81,9 @@ Real-time road pothole and crack instance segmentation system (`pothole`, `crack
 {metric_row("416", "pothole")}
 {metric_row("416", "crack")}
 
-> Why `crack` mAP@50-95 is lower than `pothole`: cracks are thin (1–15 px wide) on a 1/4-resolution segmentation prototype grid, so a 1–2 px boundary shift reduces strict IoU@0.75–0.95 sharply even when Mask mAP@50 (`64.4%` at 416) exceeds the 50% target.
+> Why `crack` mAP@50-95 is lower than `pothole`: cracks are thin (1–15 px wide) on a 1/4-resolution segmentation prototype grid, so a 1–2 px boundary shift reduces strict IoU@0.75–0.95 sharply even when Mask mAP@50 (`{pct(tm['by_imgsz']['416']['mask']['crack']['mAP50'])}` at 416) exceeds the 50% target.
 
-### Measured Inference Speed (Colab PyTorch Baseline)
+### Measured Inference Speed
 | Profile | Device | Size | Latency | Model FPS | End-to-End FPS |
 |---|---|---:|---:|---:|---:|
 {chr(10).join(fps_rows)}
@@ -88,13 +91,13 @@ Real-time road pothole and crack instance segmentation system (`pothole`, `crack
 - **Deployed Phone FPS:** *Pending H3 live phone measurement*
 
 ### Severity Thresholds (`weights/severity_thresholds.json`)
-Computed from `train + valid` mask-area ratios (`mask_pixels / frame_pixels`, 33rd/66th percentiles):
+Computed from `train` polygon mask-area ratios (`mask_pixels / frame_pixels`, 33rd/66th percentiles):
 - `pothole`: `< {sev['pothole']['minor_if_area_below']}` = `minor`, `> {sev['pothole']['severe_if_area_above']}` = `severe`, else `moderate`
 - `crack`: `< {sev['crack']['minor_if_area_below']}` = `minor`, `> {sev['crack']['severe_if_area_above']}` = `severe`, else `moderate`
 
 ## Training Artifacts
 - Weights: [weights/best.pt](weights/best.pt), [weights/best_320.onnx](weights/best_320.onnx), [weights/best_416.onnx](weights/best_416.onnx), [weights/best_640.onnx](weights/best_640.onnx)
-- Plots & Report: [training/results.png](training/results.png), [training/val_predictions.jpg](training/val_predictions.jpg), [training/training_report.md](training/training_report.md)
+- Plots & Report: [training/results.png](training/results.png), [training/confusion_matrix.png](training/confusion_matrix.png), [training/val_predictions.jpg](training/val_predictions.jpg), [training/training_report.md](training/training_report.md)
 
 ## Real Road Test (>= 500 m)
 *Pending daylight road walk (`H4`).*

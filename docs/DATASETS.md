@@ -4,6 +4,8 @@
 | Dataset | Source | Class Mapped | Licence | Notes |
 |---|---|---|---|---|
 | **Potholes Detection Segmentation** (`project-uyrxf`) | Roboflow Universe | `0: pothole` | **CC BY 4.0** | YOLOv8 polygon masks; augmented copies collapsed per base image group before splitting. |
+| **Potholes & Roads Instance Segmentation** | Roboflow Universe | `0: pothole`, `road` -> clean bg | **CC BY 4.0** | Diverse pothole polygons (mapping `'0' -> pothole`) plus `46` clean-road negatives (`train` only). |
+| **pothole-segmentation** (`keremberke`) | Hugging Face Hub | `0: pothole` | **MIT / CC BY 4.0** | COCO-format pothole segmentation polygons (`89` images). |
 | **DeepCrack** (Liu et al., *Neurocomputing* 2019) | `github.com/yhlleo/DeepCrack` | `1: crack` | **Non-commercial research & educational use only** | 537 pavement crack tiles originating from 159 base photos (`dataset/DeepCrack.zip`). |
 | **CRACK500** (Yang et al., *IEEE T-ITS* 2019) | `github.com/fyangneil/pavement-crack-detection` (Google Drive bundle) | `1: crack` | **No licence stated by authors** (academic citation required) | Real asphalt road crack patches; GitHub repo holds code only, images fetched from authors' Drive link. |
 
@@ -19,11 +21,11 @@ Splitting happens **first** in `scripts/prepare_dataset.py`, per source, *before
 - **DeepCrack & CRACK500:** Grouped tiles cut from the same source photo (`DeepCrack: <photo>-<tile>`, `CRACK500: yyyymmdd_hhmmss_<tile>`) so tiles from one road photo never appear in both train and test.
 
 ### Observed Split Counts (`training/dataset_stats.json`)
-| Split | Total Images | Pothole Images | Crack Images | Pothole Instances | Crack Instances | Roboflow / DeepCrack / CRACK500 |
-|---|---:|---:|---:|---:|---:|---|
-| **Train (70%)** | 638 | 210 | 428 | 564 | 750 | 210 / 61 / 367 |
-| **Valid (20%)** | 185 | 60 | 125 | 160 | 197 | 60 / 14 / 111 |
-| **Test (10%)** | 77 | 30 | 47 | 92 | 85 | 30 / 2 / 45 |
+| Split | Total Images | Pothole Img | Crack Img | Clean Road BG | Pothole Inst. | Crack Inst. | RF / HF / DeepCrack / CRACK500 |
+|---|---:|---:|---:|---:|---:|---:|---|
+| **Train (70%)** | 3607 | 1185 | 2376 | 46 | 2572 | 4185 | 1122 / 63 / 319 / 2057 (+46 bg) |
+| **Valid (20%)** | 1017 | 338 | 679 | 0 | 838 | 1275 | 320 / 18 / 96 / 583 |
+| **Test (10%)** | 495 | 168 | 327 | 0 | 364 | 535 | 160 / 8 / 36 / 291 |
 
 ## 4. Known Dataset Limitations
 1. **Single-class annotation per image:** Pothole photos may contain unlabeled hairline cracks, and crack tiles contain no potholes.
