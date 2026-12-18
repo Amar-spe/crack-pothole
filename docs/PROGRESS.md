@@ -20,6 +20,16 @@
 - **NEED FROM ME:** Execute **H2** (connect `Amar-spe/crack-pothole` in Render Blueprint, deploy, and reply with the live `https://*.onrender.com` URL).
 - **RISKS:** Render free Docker build time (~3–5 min) or missing system lib for `cv2` (mitigated with `libglib2.0-0` + `libgomp1` and early deploy now).
 
+## STATUS 2a (P2 Phone FPS Spike)
+- **STATUS 2a** | 2026-12-18 13:13 IST | 20.77h left
+- **DONE:** Vendored `onnxruntime-web@1.20.1`; exported COCO `yolov8n-seg` ONNX (`320` & `416`, opset 12, static) as clearly-labeled FPS stand-in; built Python & JS decoders (`app/inference.py`, `yolo_seg_decoder.js`), ORT Web Worker (`ort_worker.js`), SW (`sw.js`), COOP/COEP `/scanner` UI with live FPS/GPS/wakeLock/safety banner; pushed to `origin/main`.
+- **HOW:** `app/inference.py`, `app/static/js/*`, `app/static/scanner.html`, `app/static/models/bench/*`, `tests/test_decoder_parity.py` | commits `9b796c2`, `4074cb1`, `a2f9391`, `8e8cee3`
+- **WHY:** Benchmarking phone WASM/WebGPU FPS at `320` vs `416` first guarantees >= 5 FPS architecture before building full reporting/dashboard; COOP/COEP isolated to `/scanner` keeps map tiles unblocked on `/`.
+- **VERIFIED BY:** `.venv\Scripts\python.exe -m pytest -v` (7/7 passed: Python & JS decoders match Ultralytics ONNX on 3 fixture images at 320/416, COOP/COEP headers verified).
+- **NEXT:** Build **P2 Vertical Slice** (`POST /reports`, SQLite/Postgres persistence, WebSocket Leaflet dashboard without refresh) while you test `/scanner` on your phone.
+- **NEED FROM ME:** **H3:** Once Render finishes deploying `8e8cee3` (or once H2 Blueprint is live), open `https://<your-render-url>/scanner` on your phone and tell me your **phone model**, **COI status**, and **FPS at 320 & 416** (WASM vs WebGPU).
+- **RISKS:** Some budget Android browsers throttle WASM threads without COI or lack WebGPU; if `< 5 FPS` at 320, we also have laptop-tunnel fallback ready.
+
 ## Ideas (Parked)
 - Live FPS counter + auto-lower inference size when FPS < 5
 - Temporal smoothing of masks
