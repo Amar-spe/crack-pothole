@@ -244,10 +244,12 @@
     const reportQueue = new window.ReportQueue.ReportQueue({
       endpoint: "/reports",
       onStatus: (st) => {
-        repVal.textContent = `${st.sent}/${st.pending}`;
+        const suffix = st.pending > 0 && st.storageMode === "indexeddb" ? " IDB" : "";
+        repVal.textContent = `${st.sent}/${st.pending}${suffix}`;
         if (st.lastMsg) logLine.textContent = st.lastMsg;
       },
     });
+    reportQueue.init();
 
     let trainedMode = false;
     let worker = null;

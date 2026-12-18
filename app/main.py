@@ -17,6 +17,7 @@ from pydantic import BaseModel
 from app.config import Settings, get_settings
 from app.dedupe import find_spatial_temporal_duplicate, parse_iso_utc
 from app.inference import OnnxSegPredictor
+from app.privacy import privacy_blur_jpeg
 from app.realtime import ConnectionManager
 from app.security import SlidingWindowRateLimiter, require_admin_token, validate_and_decode_image
 from app.severity import classify_severity, load_thresholds
@@ -280,8 +281,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail="confidence must be in [0, 1]")
 
         raw_bytes = await image.read()
-        _, clean_jpeg, _, _ = validate_and_decode_image(
+        bgr_img, clean_jpeg, _, _ = validate_and_decode_image(
             raw_bytes, image.content_type, cfg.max_upload_bytes, cfg.max_image_dim
+        )
+        stored_jpeg, blurred_regions = privacy_blur_jpeg(
+            bgr_img, clean_jpeg, enabled=cfg.privacy_blur_enabled
         )
 
         # Layer (b.1): exact idempotency UUID check
@@ -326,7 +330,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             longitude=longitude,
             gps_accuracy_m=gps_accuracy_m,
             detected_at=det_iso,
-            image_bytes=clean_jpeg,
+            image_bytes=stored_jpeg,
         )
         ingest_latency_ms = round(
             max(0.0, (parse_iso_utc(report["received_at"]) - parse_iso_utc(det_iso)).total_seconds() * 1000.0),
@@ -334,11 +338,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         if created:
             logger.info(
-                "Created report id=%s type=%s severity=%s ingest_ms=%.1f",
+                "Created report id=%s type=%s severity=%s ingest_ms=%.1f blurred=%d",
                 report["id"],
                 dtype,
                 severity,
                 ingest_latency_ms,
+                blurred_regions,
             )
             await ws_manager.broadcast_json({"type": "new_report", "report": report})
         return JSONResponse(

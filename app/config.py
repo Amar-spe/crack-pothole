@@ -73,6 +73,7 @@ class Settings:
     admin_token: str | None = field(
         default_factory=lambda: os.getenv("ADMIN_TOKEN", "").strip() or None
     )
+    privacy_blur_enabled: bool = field(default_factory=lambda: _env_bool("PRIVACY_BLUR_ENABLED", True))
     allowed_origins: tuple[str, ...] = field(default_factory=_parse_origins)
     classes: tuple[str, ...] = DEFAULT_CLASSES
 
