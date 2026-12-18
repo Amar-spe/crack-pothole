@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
-  <title>Phone FPS Scanner — Beram Road Damage</title>
+  <title>Phone Scanner — Beram Road Damage</title>
   <style>
     :root {
       --bg: #0b1220;
@@ -42,6 +42,7 @@
       text-align: center;
       border-bottom: 1px solid #334155;
     }
+    .mode-banner.armed { background: #14532d; color: #bbf7d0; }
     header {
       padding: 10px 14px;
       display: flex;
@@ -54,20 +55,20 @@
     }
     .hud {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(5, 1fr);
       gap: 6px;
       padding: 8px 12px;
       background: #0f172a;
       border-bottom: 1px solid #1e293b;
-      font-size: 12px;
+      font-size: 11px;
     }
     .stat {
       background: var(--card);
       border-radius: 8px;
-      padding: 6px 8px;
+      padding: 6px 4px;
       text-align: center;
     }
-    .stat b { display: block; font-size: 15px; margin-top: 2px; }
+    .stat b { display: block; font-size: 14px; margin-top: 2px; }
     .ok { color: var(--ok); }
     .warn { color: var(--warn); }
     .danger { color: var(--danger); }
@@ -126,7 +127,7 @@
     SAFETY: Walk on the footpath and watch traffic. Never hold or use the phone while driving or riding. Reports go ONLY to our dashboard.
   </div>
   <div class="mode-banner" id="modeBanner">
-    P2 FPS BENCHMARK MODE — COCO yolov8n-seg stand-in (NOT pothole/crack trained; FPS &amp; mask decoder check only)
+    P2/P3 FPS BENCHMARK MODE — COCO yolov8n-seg stand-in (reporting locked until trained weights load in P4)
   </div>
 
   <header>
@@ -135,16 +136,17 @@
       <span id="statusText" style="font-size:12px;color:var(--muted);margin-left:8px;">Idle</span>
     </div>
     <div style="font-size:12px;">
-      <a href="/" style="color:var(--accent);text-decoration:none;margin-right:10px;">Home</a>
+      <a href="/" style="color:var(--accent);text-decoration:none;margin-right:10px;">Live Map</a>
       <a href="/health" style="color:var(--accent);text-decoration:none;">/health</a>
     </div>
   </header>
 
   <div class="hud">
-    <div class="stat">FPS (Live)<b id="fpsVal" class="warn">--</b></div>
-    <div class="stat">Infer ms<b id="msVal">--</b></div>
-    <div class="stat">COI / Threads<b id="coiVal">--</b></div>
-    <div class="stat">GPS Acc<b id="gpsVal">waiting</b></div>
+    <div class="stat">FPS<b id="fpsVal" class="warn">--</b></div>
+    <div class="stat">Infer<b id="msVal">--</b></div>
+    <div class="stat">COI<b id="coiVal">--</b></div>
+    <div class="stat">GPS Acc<b id="gpsVal">wait</b></div>
+    <div class="stat">Sent/Q<b id="repVal">0/0</b></div>
   </div>
 
   <div class="controls">
@@ -156,7 +158,7 @@
       <option value="wasm" selected>WASM (SIMD+Threads)</option>
       <option value="webgpu">WebGPU (fallback WASM)</option>
     </select>
-    <button id="toggleBtn" class="primary">Start Camera &amp; Benchmark</button>
+    <button id="toggleBtn" class="primary">Start Camera</button>
   </div>
 
   <div class="stage">
@@ -164,8 +166,10 @@
     <canvas id="overlay"></canvas>
   </div>
 
-  <div class="log" id="logLine">Ready. Tap "Start Camera &amp; Benchmark" on your phone and report your phone model + FPS at 320 and 416.</div>
+  <div class="log" id="logLine">Initializing model status...</div>
 
+  <script src="/static/js/client_tracker.js"></script>
+  <script src="/static/js/report_queue.js"></script>
   <script>
     const COCO_CLASSES = [
       "person","bicycle","car","motorcycle","airplane","bus","train","truck","boat","traffic light",
@@ -178,10 +182,15 @@
       "cell phone","microwave","oven","toaster","sink","refrigerator","book","clock","vase",
       "scissors","teddy bear","hair drier","toothbrush"
     ];
+    const ROAD_CLASSES = ["pothole", "crack"];
 
-    const MODELS = {
+    const BENCH_MODELS = {
       "320": "/static/models/bench/coco_yolov8n_seg_320.onnx",
       "416": "/static/models/bench/coco_yolov8n_seg_416.onnx"
+    };
+    const TRAINED_MODELS = {
+      "320": "/static/models/best_320.onnx",
+      "416": "/static/models/best_416.onnx"
     };
 
     const video = document.getElementById("video");
@@ -189,31 +198,82 @@
     const ctx = overlay.getContext("2d");
     const grabCanvas = document.createElement("canvas");
     const grabCtx = grabCanvas.getContext("2d", { willReadFrequently: true });
+    const snapCanvas = document.createElement("canvas");
+    const snapCtx = snapCanvas.getContext("2d");
     const maskTmpCanvas = document.createElement("canvas");
     const maskTmpCtx = maskTmpCanvas.getContext("2d");
 
     const toggleBtn = document.getElementById("toggleBtn");
     const sizeSelect = document.getElementById("sizeSelect");
     const backendSelect = document.getElementById("backendSelect");
+    const modeBanner = document.getElementById("modeBanner");
     const fpsVal = document.getElementById("fpsVal");
     const msVal = document.getElementById("msVal");
     const coiVal = document.getElementById("coiVal");
     const gpsVal = document.getElementById("gpsVal");
+    const repVal = document.getElementById("repVal");
     const statusText = document.getElementById("statusText");
     const logLine = document.getElementById("logLine");
 
+    const deviceId = (() => {
+      const key = "beram_device_id";
+      let id = localStorage.getItem(key);
+      if (!id) {
+        id = `phone-${Math.random().toString(36).slice(2, 10)}`;
+        localStorage.setItem(key, id);
+      }
+      return id;
+    })();
+
+    const tracker = new window.ClientDefectTracker.DefectTracker({
+      confirmHits: 3,
+      windowFrames: 6,
+      maxMissed: 8,
+    });
+    const reportQueue = new window.ReportQueue.ReportQueue({
+      endpoint: "/reports",
+      onStatus: (st) => {
+        repVal.textContent = `${st.sent}/${st.pending}`;
+        if (st.lastMsg) logLine.textContent = st.lastMsg;
+      },
+    });
+
+    let trainedMode = false;
     let worker = null;
     let running = false;
     let busy = false;
     let stream = null;
     let wakeLock = null;
     let gpsWatchId = null;
+    let latestGps = null;
     let frameTimes = [];
+    let lowFpsStreak = 0;
     let frameId = 0;
+    let keepaliveWs = null;
+    let keepaliveTimer = null;
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
+
+    async function checkModelAvailability() {
+      try {
+        const resp = await fetch("/health");
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data.model_loaded && data.model_file) {
+            trainedMode = true;
+            modeBanner.classList.add("armed");
+            modeBanner.textContent = `LIVE ROAD DAMAGE MODE (${data.model_file}) — 2-layer dedupe & GPS reporting ARMED`;
+            logLine.textContent = `Trained model detected (${data.model_file}). Tap Start Camera when ready.`;
+            return;
+          }
+        }
+      } catch (_) {}
+      trainedMode = false;
+      logLine.textContent = "Ready in COCO FPS benchmark mode. Tap Start Camera to test phone FPS at 320 & 416.";
+    }
+    checkModelAvailability();
 
     function updateCoiBadge(threads) {
       const iso = Boolean(window.crossOriginIsolated);
@@ -222,14 +282,41 @@
     }
     updateCoiBadge();
 
+    function startKeepaliveWs() {
+      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      keepaliveWs = new WebSocket(`${proto}//${window.location.host}/ws/reports`);
+      keepaliveWs.onopen = () => {
+        clearInterval(keepaliveTimer);
+        keepaliveTimer = setInterval(() => {
+          if (keepaliveWs && keepaliveWs.readyState === WebSocket.OPEN) {
+            keepaliveWs.send(JSON.stringify({ type: "ping" }));
+          }
+        }, 25000);
+      };
+      keepaliveWs.onclose = () => clearInterval(keepaliveTimer);
+    }
+
+    function stopKeepaliveWs() {
+      clearInterval(keepaliveTimer);
+      if (keepaliveWs) {
+        keepaliveWs.close();
+        keepaliveWs = null;
+      }
+    }
+
     function startGps() {
       if (!("geolocation" in navigator)) {
-        gpsVal.textContent = "unsupported";
+        gpsVal.textContent = "none";
         gpsVal.className = "danger";
         return;
       }
       gpsWatchId = navigator.geolocation.watchPosition(
         (pos) => {
+          latestGps = {
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+            accuracy: pos.coords.accuracy,
+          };
           const acc = Math.round(pos.coords.accuracy);
           gpsVal.textContent = `${acc}m`;
           gpsVal.className = acc > 50 ? "warn" : "ok";
@@ -261,22 +348,35 @@
       }
       const imgsz = parseInt(sizeSelect.value, 10);
       const backend = backendSelect.value;
+      const modelUrl = trainedMode ? TRAINED_MODELS[String(imgsz)] : BENCH_MODELS[String(imgsz)];
+      const classNames = trainedMode ? ROAD_CLASSES : COCO_CLASSES;
+
       statusText.textContent = `Loading ${imgsz}px (${backend})...`;
       worker.postMessage({
         type: "init",
-        modelUrl: MODELS[String(imgsz)],
+        modelUrl,
         imgsz,
         backend,
-        classNames: COCO_CLASSES,
+        classNames,
       });
     }
 
-    function onWorkerMessage(event) {
+    function captureAnnotatedBlob() {
+      const vw = video.videoWidth || 640;
+      const vh = video.videoHeight || 480;
+      snapCanvas.width = vw;
+      snapCanvas.height = vh;
+      snapCtx.drawImage(video, 0, 0, vw, vh);
+      snapCtx.drawImage(overlay, 0, 0, vw, vh);
+      return new Promise((resolve) => snapCanvas.toBlob(resolve, "image/jpeg", 0.85));
+    }
+
+    async function onWorkerMessage(event) {
       const msg = event.data;
       if (msg.type === "ready") {
         updateCoiBadge(msg.numThreads);
         statusText.textContent = `Ready (${msg.backend.toUpperCase()} @ ${msg.imgsz})`;
-        logLine.textContent = `Model loaded: ${msg.modelUrl} | backend=${msg.backend} | threads=${msg.numThreads} | COI=${msg.crossOriginIsolated}`;
+        logLine.textContent = `Loaded ${msg.modelUrl} | backend=${msg.backend} | threads=${msg.numThreads} | COI=${msg.crossOriginIsolated}`;
         busy = false;
         if (running) requestAnimationFrame(pumpFrame);
         return;
@@ -302,8 +402,59 @@
         fpsVal.textContent = fps.toFixed(1);
         fpsVal.className = fps >= 5 ? "ok" : "danger";
         msVal.textContent = `${msg.inferenceMs}ms`;
-        statusText.textContent = `${msg.backend.toUpperCase()} ${msg.imgsz}px | ${msg.detections.length} dets`;
+
+        // Auto-downshift from 416 -> 320 if rolling FPS stays < 5
+        if (sizeSelect.value === "416" && frameTimes.length >= 10 && fps < 5.0) {
+          lowFpsStreak += 1;
+          if (lowFpsStreak >= 15) {
+            lowFpsStreak = 0;
+            sizeSelect.value = "320";
+            frameTimes = [];
+            logLine.textContent = "FPS < 5 at 416px -> auto-switching to 320px to stay >= 5 FPS.";
+            initWorker();
+            return;
+          }
+        } else {
+          lowFpsStreak = 0;
+        }
+
         drawDetections(msg.detections, msg.letterbox);
+
+        const vw = video.videoWidth || 640;
+        const vh = video.videoHeight || 480;
+        if (trainedMode) {
+          const snapshotPromise = msg.detections.length > 0 ? captureAnnotatedBlob() : Promise.resolve(null);
+          const snapBlob = await snapshotPromise;
+          const confirmed = tracker.update(
+            msg.detections,
+            vw,
+            vh,
+            snapBlob,
+            new Date().toISOString()
+          );
+          for (const rep of confirmed) {
+            if (!latestGps) {
+              logLine.textContent = `Detected ${rep.damageType} — waiting for GPS fix`;
+              continue;
+            }
+            if (!rep.artifact) continue;
+            reportQueue.enqueue({
+              imageBlob: rep.artifact,
+              idempotencyKey: rep.idempotencyKey,
+              deviceId,
+              damageType: rep.damageType,
+              confidence: rep.confidence,
+              maskAreaRatio: rep.maskAreaRatio,
+              latitude: latestGps.latitude,
+              longitude: latestGps.longitude,
+              gpsAccuracyM: latestGps.accuracy,
+              detectedAt: rep.detectedAt,
+            });
+          }
+        }
+
+        const st = tracker.getStats();
+        statusText.textContent = `${msg.backend.toUpperCase()} ${msg.imgsz}px | det=${msg.detections.length} trk=${st.activeTracks}`;
         if (running) requestAnimationFrame(pumpFrame);
       }
     }
@@ -319,19 +470,18 @@
 
       for (const det of detections) {
         const [x1, y1, x2, y2] = det.bbox;
-        const hue = (det.classId * 47) % 360;
-        const strokeColor = `hsl(${hue}, 90%, 55%)`;
+        const isCrack = det.class === "crack" || det.classId % 2 === 1;
+        const strokeColor = isCrack ? "#f59e0b" : "#ef4444";
 
-        // Draw cropped proto mask fast via ImageData + bilinear canvas scaling
         const { px1, py1, px2, py2, protoCropW, protoCropH, protoW, protoH } = det.protoCrop;
         if (protoCropW > 0 && protoCropH > 0) {
           maskTmpCanvas.width = protoCropW;
           maskTmpCanvas.height = protoCropH;
           const imgData = maskTmpCtx.createImageData(protoCropW, protoCropH);
           const data = imgData.data;
-          const r = det.classId % 2 === 0 ? 239 : 245;
-          const g = det.classId % 2 === 0 ? 68 : 158;
-          const b = det.classId % 2 === 0 ? 68 : 11;
+          const r = isCrack ? 245 : 239;
+          const g = isCrack ? 158 : 68;
+          const b = isCrack ? 11 : 68;
           for (let py = py1; py < py2; py++) {
             for (let px = px1; px < px2; px++) {
               const p = det.protoProb[py * protoW + px];
@@ -346,7 +496,6 @@
           }
           maskTmpCtx.putImageData(imgData, 0, 0);
 
-          // Map proto crop rectangle back to original video frame coordinates
           const sx = (px1 * (info.imgsz / protoW) - info.padLeft) / info.scale;
           const sy = (py1 * (info.imgsz / protoH) - info.padTop) / info.scale;
           const sw = (protoCropW * (info.imgsz / protoW)) / info.scale;
@@ -417,9 +566,12 @@
         if ("wakeLock" in navigator) {
           wakeLock = await navigator.wakeLock.request("screen").catch(() => null);
         }
+        tracker.reset();
         startGps();
+        startKeepaliveWs();
         running = true;
         frameTimes = [];
+        lowFpsStreak = 0;
         toggleBtn.textContent = "Stop Camera";
         toggleBtn.classList.add("stop");
         initWorker();
@@ -433,6 +585,7 @@
       running = false;
       busy = false;
       stopGps();
+      stopKeepaliveWs();
       if (wakeLock) {
         wakeLock.release().catch(() => {});
         wakeLock = null;
@@ -443,7 +596,7 @@
       }
       video.srcObject = null;
       ctx.clearRect(0, 0, overlay.width, overlay.height);
-      toggleBtn.textContent = "Start Camera & Benchmark";
+      toggleBtn.textContent = "Start Camera";
       toggleBtn.classList.remove("stop");
       statusText.textContent = "Stopped";
     }
@@ -455,6 +608,7 @@
     sizeSelect.addEventListener("change", () => {
       if (running) {
         frameTimes = [];
+        lowFpsStreak = 0;
         initWorker();
       }
     });

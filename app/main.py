@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from app.config import Settings, get_settings
-from app.dedupe import find_spatial_temporal_duplicate
+from app.dedupe import find_spatial_temporal_duplicate, parse_iso_utc
 from app.realtime import ConnectionManager
 from app.security import SlidingWindowRateLimiter, require_admin_token, validate_and_decode_image
 from app.severity import classify_severity, load_thresholds
@@ -227,11 +227,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             detected_at=det_iso,
             image_bytes=clean_jpeg,
         )
+        ingest_latency_ms = round(
+            max(0.0, (parse_iso_utc(report["received_at"]) - parse_iso_utc(det_iso)).total_seconds() * 1000.0),
+            1,
+        )
         if created:
+            logger.info(
+                "Created report id=%s type=%s severity=%s ingest_ms=%.1f",
+                report["id"],
+                dtype,
+                severity,
+                ingest_latency_ms,
+            )
             await ws_manager.broadcast_json({"type": "new_report", "report": report})
         return JSONResponse(
             status_code=201 if created else 200,
-            content={"status": "created" if created else "duplicate_idempotent", "created": created, "report": report},
+            content={
+                "status": "created" if created else "duplicate_idempotent",
+                "created": created,
+                "ingest_latency_ms": ingest_latency_ms,
+                "report": report,
+            },
         )
 
     @application.post("/reports/{report_id}/review")
