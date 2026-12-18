@@ -30,6 +30,16 @@
 - **NEED FROM ME:** **H3:** Once Render finishes deploying `8e8cee3` (or once H2 Blueprint is live), open `https://<your-render-url>/scanner` on your phone and tell me your **phone model**, **COI status**, and **FPS at 320 & 416** (WASM vs WebGPU).
 - **RISKS:** Some budget Android browsers throttle WASM threads without COI or lack WebGPU; if `< 5 FPS` at 320, we also have laptop-tunnel fallback ready.
 
+## STATUS 2b (P2 Vertical Slice)
+- **STATUS 2b** | 2026-12-18 13:17 IST | 20.70h left
+- **DONE:** Built SQLite/Postgres store (`app/storage.py`), severity classifier (`app/severity.py`), Haversine/temporal dedupe (`app/dedupe.py`), upload/rate/admin guards (`app/security.py`), WebSocket manager (`app/realtime.py`), `POST /reports`, `GET /reports/{id}/image`, `/ws/reports`, and live Leaflet map dashboard (`/`). Tagged `v0.1-slice` locally (holding push for 1h cadence).
+- **HOW:** `app/storage.py`, `app/severity.py`, `app/dedupe.py`, `app/security.py`, `app/realtime.py`, `app/main.py`, `app/static/dashboard.html` | commits `b3e1ebe`, `1342e3e`, `9434ceb`
+- **WHY:** Postgres `BYTEA` / SQLite stores photos durably without relying on Render's ephemeral disk; WebSocket + 6s polling fallback survives cold starts & mobile drops.
+- **VERIFIED BY:** `.venv\Scripts\python.exe -m pytest -v` (13/13 passed in 6.13s, including WS push, idempotency, spatial-temporal dedupe, and admin token auth); live on `http://127.0.0.1:8000/`.
+- **NEXT:** **P3** (client multi-frame IoU/centroid tracker + `node:test` sequence tests + cold-start retry queue + latency instrumentation).
+- **NEED FROM ME:** Keep running Colab **H1** and Render **H2** (next `git push` queued for ~14:15 IST per your 1h push cadence).
+- **RISKS:** `scanner.html` keeps live auto-reporting locked off until P4 loads trained pothole/crack weights (no COCO false reporting).
+
 ## Ideas (Parked)
 - Live FPS counter + auto-lower inference size when FPS < 5
 - Temporal smoothing of masks
