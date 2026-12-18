@@ -137,6 +137,9 @@ def decode_yolov8_seg(
     iou_thresh: float = 0.45,
     max_det: int = 50,
     include_masks: bool = True,
+    min_mask_area_ratio: float = 0.0,
+    max_mask_area_ratio: float = 1.0,
+    per_class_conf: dict[str, float] | None = None,
 ) -> list[dict[str, Any]]:
     """Decode YOLOv8-seg ONNX outputs into detections with boxes, ratios, and polygons."""
     preds = output0[0] if output0.ndim == 3 else output0
@@ -184,6 +187,8 @@ def decode_yolov8_seg(
         cls_id = int(class_ids[idx])
         cls_name = class_names[cls_id] if cls_id < len(class_names) else f"class_{cls_id}"
         conf = float(scores[idx])
+        if per_class_conf and cls_name in per_class_conf and conf < per_class_conf[cls_name]:
+            continue
 
         # Map box from letterboxed imgsz space back to original image pixels
         ox1 = float(np.clip((bx1 - info.pad_left) / info.scale, 0.0, info.orig_w))
@@ -213,6 +218,8 @@ def decode_yolov8_seg(
 
         mask_pixels = int(binary.sum())
         area_ratio = mask_pixels / frame_area if frame_area > 0 else 0.0
+        if area_ratio < min_mask_area_ratio or area_ratio > max_mask_area_ratio:
+            continue
         polygon = _mask_to_polygon(binary) if include_masks and mask_pixels > 0 else []
 
         item: dict[str, Any] = {
@@ -254,6 +261,9 @@ class OnnxSegPredictor:
         conf_thresh: float = 0.25,
         iou_thresh: float = 0.45,
         include_masks: bool = True,
+        min_mask_area_ratio: float = 0.0,
+        max_mask_area_ratio: float = 1.0,
+        per_class_conf: dict[str, float] | None = None,
     ) -> tuple[list[dict[str, Any]], float]:
         """Run inference on a BGR image and return (detections, inference_ms)."""
         t0 = time.perf_counter()
@@ -267,6 +277,9 @@ class OnnxSegPredictor:
             conf_thresh=conf_thresh,
             iou_thresh=iou_thresh,
             include_masks=include_masks,
+            min_mask_area_ratio=min_mask_area_ratio,
+            max_mask_area_ratio=max_mask_area_ratio,
+            per_class_conf=per_class_conf,
         )
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         return dets, round(elapsed_ms, 2)

@@ -78,6 +78,9 @@
     const iouThresh = options.iouThresh ?? 0.45;
     const maxDet = options.maxDet ?? 30;
     const computeFrameMask = options.computeFrameMask ?? true;
+    const minMaskAreaRatio = options.minMaskAreaRatio ?? 0.0;
+    const maxMaskAreaRatio = options.maxMaskAreaRatio ?? 1.0;
+    const perClassConf = options.perClassConf || null;
 
     const numChannels = output0Dims[1];
     const numAnchors = output0Dims[2];
@@ -107,6 +110,10 @@
         peakCls = bestCls;
       }
       if (bestScore < confThresh) continue;
+      const clsName = (classNames && classNames[bestCls]) || `class_${bestCls}`;
+      if (perClassConf && perClassConf[clsName] != null && bestScore < perClassConf[clsName]) {
+        continue;
+      }
 
       const cx = output0Data[0 * numAnchors + j];
       const cy = output0Data[1 * numAnchors + j];
@@ -231,7 +238,7 @@
         protoProb,
         frameMask,
       };
-    });
+    }).filter((item) => item.maskAreaRatio >= minMaskAreaRatio && item.maskAreaRatio <= maxMaskAreaRatio);
   }
 
   return { computeLetterbox, decodeYoloSeg };

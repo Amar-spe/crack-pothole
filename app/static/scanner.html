@@ -159,8 +159,8 @@
       <option value="webgpu">WebGPU (fallback WASM)</option>
     </select>
     <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;">
-      Conf <span id="confLabel">0.35</span>
-      <input id="confSlider" type="range" min="0.15" max="0.70" step="0.05" value="0.35" style="width:90px;" />
+      Conf <span id="confLabel">0.40</span>
+      <input id="confSlider" type="range" min="0.15" max="0.75" step="0.05" value="0.40" style="width:90px;" />
     </label>
     <button id="muteBtn" type="button" title="Toggle audio/vibration cue">Sound: ON</button>
     <button id="toggleBtn" class="primary">Start Camera</button>
@@ -237,8 +237,8 @@
     })();
 
     const tracker = new window.ClientDefectTracker.DefectTracker({
-      confirmHits: 3,
-      windowFrames: 6,
+      confirmHits: 4,
+      windowFrames: 7,
       maxMissed: 8,
     });
     const reportQueue = new window.ReportQueue.ReportQueue({
@@ -598,6 +598,7 @@
       const imageData = grabCtx.getImageData(0, 0, vw, vh);
       busy = true;
       frameId += 1;
+      const baseConf = parseFloat(confSlider.value) || 0.40;
       worker.postMessage(
         {
           type: "infer",
@@ -605,8 +606,13 @@
           rgbaBuffer: imageData.data.buffer,
           width: vw,
           height: vh,
-          confThresh: parseFloat(confSlider.value) || 0.35,
+          confThresh: baseConf,
           iouThresh: 0.45,
+          minMaskAreaRatio: 0.0015,
+          maxMaskAreaRatio: 0.60,
+          perClassConf: trainedMode
+            ? { pothole: baseConf, crack: Math.min(0.75, baseConf + 0.05) }
+            : null,
         },
         [imageData.data.buffer]
       );

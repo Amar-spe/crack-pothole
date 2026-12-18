@@ -205,7 +205,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
         dets, inference_ms = predictor.predict_bgr(
-            bgr, conf_thresh=conf, iou_thresh=0.45, include_masks=True
+            bgr,
+            conf_thresh=conf,
+            iou_thresh=0.45,
+            include_masks=True,
+            min_mask_area_ratio=0.0015,
+            max_mask_area_ratio=0.60,
         )
         formatted = [
             {

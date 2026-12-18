@@ -147,10 +147,13 @@ self.onmessage = async (event) => {
         info,
         classNames,
         {
-          confThresh: msg.confThresh ?? 0.2,
+          confThresh: msg.confThresh ?? 0.35,
           iouThresh: msg.iouThresh ?? 0.45,
           maxDet: 25,
           computeFrameMask: false,
+          minMaskAreaRatio: msg.minMaskAreaRatio ?? 0.0015,
+          maxMaskAreaRatio: msg.maxMaskAreaRatio ?? 0.60,
+          perClassConf: msg.perClassConf || null,
         }
       );
 

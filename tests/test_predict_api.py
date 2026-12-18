@@ -124,3 +124,25 @@ def test_default_trained_model_loads_in_prod_and_runs_predict(tmp_path: Path) ->
         assert det["class"] in {"pothole", "crack"}
         assert det["severity"] in {"minor", "moderate", "severe"}
 
+
+def test_precision_area_and_per_class_conf_filters() -> None:
+    import cv2
+
+    from app.inference import OnnxSegPredictor
+
+    pred = OnnxSegPredictor(REPO_ROOT / "weights" / "best_416.onnx", ["pothole", "crack"])
+    img = cv2.imread(str(REPO_ROOT / "training" / "label_check.jpg"))
+    # Strict per-class conf should return <= detections than loose conf
+    loose, _ = pred.predict_bgr(img, conf_thresh=0.15)
+    strict, _ = pred.predict_bgr(
+        img,
+        conf_thresh=0.15,
+        min_mask_area_ratio=0.0015,
+        max_mask_area_ratio=0.60,
+        per_class_conf={"pothole": 0.40, "crack": 0.45},
+    )
+    assert len(strict) <= len(loose)
+    for d in strict:
+        assert 0.0015 <= d["mask_area_ratio"] <= 0.60
+        assert d["confidence"] >= (0.40 if d["class"] == "pothole" else 0.45)
+
