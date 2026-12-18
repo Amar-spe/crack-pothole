@@ -3,6 +3,8 @@
 
 Sources
   * Roboflow  "Potholes Detection Segmentation"  (YOLOv8 polygon export, CC BY 4.0)
+  * Roboflow  "Potholes and Roads Instance Segmentation" (pothole=0, road=clean negative)
+  * Hugging Face "keremberke/pothole-segmentation" (COCO polygons -> class 0, CC BY 4.0)
   * DeepCrack (binary PNG masks -> polygons)
   * CRACK500  (binary PNG masks -> polygons)
 
@@ -127,9 +129,12 @@ def _roboflow_group(stem: str) -> str:
     return re.sub(r"_(jpg|jpeg|png)$", "", base, flags=re.I)
 
 
-def load_roboflow(root: Path, rng: random.Random, stats: Counter, keep_dupes: bool) -> list:
+def load_roboflow(
+    root: Path, rng: random.Random, stats: Counter, keep_dupes: bool, max_negatives: int = 150
+) -> list:
     bases = sorted({p.parent for p in root.rglob("data.yaml")}) or [root]
     samples = []
+    negatives = []
     for base in bases:
         names = []
         if (base / "data.yaml").exists():
@@ -151,7 +156,10 @@ def load_roboflow(root: Path, rng: random.Random, stats: Counter, keep_dupes: bo
                     continue
                 raw = lbl.read_text()
                 lines = _parse_yolo_seg(raw, cmap, stats)
-                if not lines and raw.strip():            # had labels but none usable (box-only / other class)
+                if not lines:
+                    if raw.strip() and max_negatives > 0:
+                        # Clean road-only image (e.g. 'road' dropped) -> background negative to curb false alerts
+                        negatives.append(Sample(img, [], "roboflow_neg", f"roboflow_neg:{_roboflow_group(img.stem)}"))
                     continue
                 samples.append(Sample(img, lines, "roboflow", f"roboflow:{_roboflow_group(img.stem)}"))
 
@@ -162,6 +170,65 @@ def load_roboflow(root: Path, rng: random.Random, stats: Counter, keep_dupes: bo
         kept = [rng.choice(sorted(g, key=lambda s: s.image.name)) for _, g in sorted(by_group.items())]
         stats["roboflow_augmented_duplicates_removed"] = len(samples) - len(kept)
         samples = kept
+    if negatives and max_negatives > 0:
+        by_neg = defaultdict(list)
+        for s in negatives:
+            by_neg[s.group].append(s)
+        neg_kept = [rng.choice(sorted(g, key=lambda s: s.image.name)) for _, g in sorted(by_neg.items())]
+        rng.shuffle(neg_kept)
+        neg_kept = neg_kept[:max_negatives]
+        stats["clean_road_negatives_kept"] = len(neg_kept)
+        samples.extend(neg_kept)
+    return samples
+
+
+def load_coco_potholes(root: Path, stats: Counter) -> list:
+    """Load COCO-format pothole segmentation JSON(s) (e.g. HF keremberke/pothole-segmentation)."""
+    if not root or not root.exists():
+        return []
+    samples = []
+    for json_path in sorted(root.rglob("*.json")):
+        try:
+            data = json.loads(json_path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if "images" not in data or "annotations" not in data:
+            continue
+        id_to_img = {im["id"]: im for im in data["images"]}
+        cat_map = {c["id"]: _map_class(c.get("name", "pothole")) for c in data.get("categories", [])}
+        anns_by_img = defaultdict(list)
+        for ann in data["annotations"]:
+            cls_id = cat_map.get(ann.get("category_id"), 0)
+            if cls_id is None:
+                continue
+            segs = ann.get("segmentation")
+            if not isinstance(segs, list):
+                continue
+            im = id_to_img.get(ann["image_id"])
+            if not im:
+                continue
+            w, h = float(im["width"]), float(im["height"])
+            for poly in segs:
+                if not isinstance(poly, list) or len(poly) < 6:
+                    continue
+                pts = np.array(poly, dtype=float).reshape(-1, 2)
+                pts[:, 0] = np.clip(pts[:, 0] / w, 0.0, 1.0)
+                pts[:, 1] = np.clip(pts[:, 1] / h, 0.0, 1.0)
+                anns_by_img[ann["image_id"]].append(
+                    f"{cls_id} " + " ".join(f"{v:.6f}" for v in pts.ravel())
+                )
+        for img_id, im in sorted(id_to_img.items()):
+            lines = anns_by_img.get(img_id, [])
+            if not lines:
+                continue
+            img_path = json_path.parent / im["file_name"]
+            if not img_path.is_file():
+                matches = list(root.rglob(Path(im["file_name"]).name))
+                if not matches:
+                    continue
+                img_path = matches[0]
+            samples.append(Sample(img_path, lines, "hf_pothole", f"hf_pothole:{img_path.stem}"))
+    stats["hf_pothole_images"] = len(samples)
     return samples
 
 
@@ -363,6 +430,7 @@ def summarise(manifest: list, stats: Counter, out_dir: Path) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--roboflow-dir", type=Path, nargs="+", required=True, help="extracted Roboflow YOLOv8 export(s)")
+    ap.add_argument("--hf-potholes-dir", type=Path, default=None, help="optional COCO-format pothole folder (HF)")
     ap.add_argument("--deepcrack-dir", type=Path, help="DeepCrack folder (or DeepCrack.zip)")
     ap.add_argument("--crack500-dir", type=Path, help="folder (or zip) containing CRACK500")
     ap.add_argument("--out-dir", type=Path, default=Path("datasets/road_damage_seg"))
@@ -370,6 +438,8 @@ def main() -> None:
     ap.add_argument("--ratios", type=float, nargs=3, default=(0.7, 0.2, 0.1), metavar=("TRAIN", "VAL", "TEST"))
     ap.add_argument("--crack-ratio", type=float, default=2.0,
                     help="max crack images = ratio x pothole images (0 = no cap). Stops cracks dominating.")
+    ap.add_argument("--max-road-negatives", type=int, default=150,
+                    help="max clean road-only background images from Roboflow to curb false positives")
     ap.add_argument("--keep-roboflow-dupes", action="store_true", help="keep Roboflow augmented copies (leaks!)")
     ap.add_argument("--crack-dilate", type=int, default=3, help="px to thicken thin crack masks")
     ap.add_argument("--crack-min-len", type=float, default=0.03, help="drop crack specks shorter than this x image size")
@@ -382,8 +452,19 @@ def main() -> None:
 
     print("== Roboflow potholes ==")
     rf_roots = [prepare_root(d) for d in args.roboflow_dir]
-    by_source["roboflow"] = [s for r in rf_roots for s in load_roboflow(r, rng, stats, args.keep_roboflow_dupes)]
-    n_pothole_imgs = sum(any(l.startswith("0 ") for l in s.lines) for s in by_source["roboflow"])
+    rf_all = [s for r in rf_roots for s in load_roboflow(r, rng, stats, args.keep_roboflow_dupes, args.max_road_negatives)]
+    by_source["roboflow"] = [s for s in rf_all if s.source == "roboflow"]
+    road_negatives = [s for s in rf_all if s.source == "roboflow_neg"]
+    if args.hf_potholes_dir:
+        print("== Hugging Face pothole-segmentation ==")
+        hf_samples = load_coco_potholes(prepare_root(args.hf_potholes_dir), stats)
+        if hf_samples:
+            by_source["hf_pothole"] = hf_samples
+    n_pothole_imgs = sum(
+        any(l.startswith("0 ") for l in s.lines)
+        for k in ("roboflow", "hf_pothole")
+        for s in by_source.get(k, [])
+    )
 
     print("== DeepCrack ==")
     if args.deepcrack_dir:
@@ -400,7 +481,7 @@ def main() -> None:
         by_source["crack500"] = load_cracks(root, "crack500", args, stats)
 
     # balance cracks vs potholes (sampling whole photo-groups, so groups are never broken up)
-    crack_sources = [k for k in by_source if k != "roboflow"]
+    crack_sources = [k for k in by_source if k not in {"roboflow", "hf_pothole"}]
     n_crack = sum(len(by_source[k]) for k in crack_sources)
     if args.crack_ratio > 0 and n_pothole_imgs and n_crack > args.crack_ratio * n_pothole_imgs:
         cap = int(args.crack_ratio * n_pothole_imgs)
@@ -428,6 +509,9 @@ def main() -> None:
         part = group_split(v, args.ratios, rng)
         for name in splits:
             splits[name] += part[name]
+    if road_negatives:
+        # Keep clean road-only negatives in train split only to teach background rejection without skewing val/test
+        splits["train"].extend(road_negatives)
     for a in splits:                                      # leakage guard
         for b in splits:
             if a < b:
