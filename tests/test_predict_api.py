@@ -92,3 +92,35 @@ def test_predict_rejects_oversized_and_non_image_uploads(tmp_path: Path) -> None
         files={"image": ("bad.txt", b"hello world", "text/plain")},
     )
     assert bad_mime.status_code == 415
+
+
+def test_default_trained_model_loads_in_prod_and_runs_predict(tmp_path: Path) -> None:
+    trained_model = REPO_ROOT / "weights" / "best_416.onnx"
+    thresholds_file = REPO_ROOT / "weights" / "severity_thresholds.json"
+    cfg = Settings(
+        app_env="production",
+        model_path=trained_model,
+        thresholds_path=thresholds_file,
+        sqlite_path=tmp_path / "reports.db",
+    )
+    client = TestClient(create_app(cfg))
+    h = client.get("/health").json()
+    assert h["model_file"] == "best_416.onnx"
+    assert h["model_loaded"] is True
+    assert h["mock"] is False
+    assert h["classes"] == ["pothole", "crack"]
+    assert isinstance(h["sha256"], str) and len(h["sha256"]) == 64
+
+    resp = client.post(
+        "/predict",
+        files={"image": ("road.jpg", TEST_IMG.read_bytes(), "image/jpeg")},
+        data={"latitude": "18.52", "longitude": "73.85"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["model"] == "best_416.onnx"
+    assert body["latitude"] == 18.52
+    for det in body["detections"]:
+        assert det["class"] in {"pothole", "crack"}
+        assert det["severity"] in {"minor", "moderate", "severe"}
+
