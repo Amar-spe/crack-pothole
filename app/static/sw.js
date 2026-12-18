@@ -1,4 +1,4 @@
-const CACHE_NAME = "beram-ort-v1";
+const CACHE_NAME = "beram-ort-v2";
 const PRECACHE_ASSETS = [
   "/static/vendor/ort/ort.all.min.js",
   "/static/vendor/ort/ort-wasm-simd-threaded.mjs",
@@ -6,7 +6,11 @@ const PRECACHE_ASSETS = [
   "/static/vendor/ort/ort-wasm-simd-threaded.jsep.mjs",
   "/static/vendor/ort/ort-wasm-simd-threaded.jsep.wasm",
   "/static/js/yolo_seg_decoder.js",
+  "/static/js/client_tracker.js",
+  "/static/js/report_queue.js",
   "/static/js/ort_worker.js",
+  "/static/models/best_320.onnx",
+  "/static/models/best_416.onnx",
 ];
 
 self.addEventListener("install", (event) => {
