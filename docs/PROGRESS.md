@@ -40,6 +40,16 @@
 - **NEED FROM ME:** Keep running Colab **H1** and Render **H2** (next `git push` queued for ~14:15 IST per your 1h push cadence).
 - **RISKS:** `scanner.html` keeps live auto-reporting locked off until P4 loads trained pothole/crack weights (no COCO false reporting).
 
+## STATUS 3 (P3 Correctness)
+- **STATUS 3** | 2026-12-18 13:24 IST | 20.59h left
+- **DONE:** Built client multi-frame IoU+centroid tracker (`client_tracker.js`, N=3/M=6 confirm, K=8 close), cold-start retry queue (`report_queue.js` preserving `idempotency_key`), ingest latency telemetry (`detected_at -> received_at`), and auto-downshift (`416 -> 320` if FPS < 5); added `node:test` & `pytest` suites. Holding `git push` until ~14:15 IST per 1h push cadence.
+- **HOW:** `app/static/js/client_tracker.js`, `app/static/js/report_queue.js`, `app/static/scanner.html`, `app/main.py`, `tests/test_client_tracker.mjs`, `tests/test_report_queue.mjs`, `tests/test_p3_correctness.py` | commits `d54064f`, `17f3a1b`, `24b7e19`
+- **WHY:** IoU + normalized centroid fallback prevents thin cracks from splitting tracks under handheld walking jitter; exponential-backoff retry queue survives 60s Render cold starts without double-posting.
+- **VERIFIED BY:** `node --test` (5/5 passed: 20-frame single-report, 2-object, 2-frame flicker, multi-class, 503 cold-start retry) + `pytest -v` (14/14 passed in 6.20s).
+- **NEXT:** **P5 (`POST /predict` + Upload UI)** & **P6 (field-test tooling)** locally while Colab runs, then **P4** immediately when `training_outputs.zip` arrives.
+- **NEED FROM ME:** Keep Colab **H1** running & check Render **H2/H3** phone FPS; drop `training_outputs.zip` here when Colab finishes.
+- **RISKS:** Real-road GPS accuracy can be 5–15 m; visual tracker is primary dedupe layer with `(8m, 10s)` server backup.
+
 ## Ideas (Parked)
 - Live FPS counter + auto-lower inference size when FPS < 5
 - Temporal smoothing of masks
