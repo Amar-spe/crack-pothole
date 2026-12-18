@@ -106,22 +106,27 @@ def _map_class(name: str):
     return None          # e.g. "road" from the pothole+road dataset is dropped
 
 
-def _parse_yolo_seg(text: str, cmap: dict, stats: Counter) -> list:
+def _parse_yolo_seg(text: str, cmap: dict, stats: Counter) -> tuple[list, bool]:
+    """Parse polygon lines. Returns (valid_lines, had_dropped_other_class_only)."""
     out = []
+    saw_box_only = False
+    saw_dropped_class = False
     for ln in text.splitlines():
         t = ln.split()
         if not t:
             continue
         if len(t) < 7 or len(t) % 2 == 0:               # 5 numbers = box only, or malformed
             stats["roboflow_box_only_or_bad_lines"] += 1
+            saw_box_only = True
             continue
         tgt = cmap.get(int(float(t[0])))
         if tgt is None:
             stats["roboflow_dropped_other_class_lines"] += 1
+            saw_dropped_class = True
             continue
         coords = np.clip(np.array(t[1:], dtype=float), 0.0, 1.0)
         out.append(f"{tgt} " + " ".join(f"{v:.6f}" for v in coords))
-    return out
+    return out, (not out and saw_dropped_class and not saw_box_only)
 
 
 def _roboflow_group(stem: str) -> str:
@@ -155,10 +160,10 @@ def load_roboflow(
                     stats["roboflow_no_label_file"] += 1
                     continue
                 raw = lbl.read_text()
-                lines = _parse_yolo_seg(raw, cmap, stats)
+                lines, is_clean_other_class = _parse_yolo_seg(raw, cmap, stats)
                 if not lines:
-                    if raw.strip() and max_negatives > 0:
-                        # Clean road-only image (e.g. 'road' dropped) -> background negative to curb false alerts
+                    if is_clean_other_class and max_negatives > 0:
+                        # Clean road-only image (e.g. 'road' dropped, no box-only potholes) -> background negative
                         negatives.append(Sample(img, [], "roboflow_neg", f"roboflow_neg:{_roboflow_group(img.stem)}"))
                     continue
                 samples.append(Sample(img, lines, "roboflow", f"roboflow:{_roboflow_group(img.stem)}"))

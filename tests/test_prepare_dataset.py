@@ -27,6 +27,12 @@ def test_load_roboflow_keeps_clean_road_negatives(tmp_path: Path) -> None:
         "1 0.0 0.5 1.0 0.5 1.0 1.0\n",
         encoding="utf-8",
     )
+    # Box-only pothole image must NOT be treated as a negative background
+    (rf / "train" / "images" / "boxonly_jpg.rf.333.jpg").write_bytes(b"img")
+    (rf / "train" / "labels" / "boxonly_jpg.rf.333.txt").write_text(
+        "0 0.5 0.5 0.2 0.2\n",
+        encoding="utf-8",
+    )
 
     stats = Counter()
     samples = load_roboflow(rf, random.Random(42), stats, keep_dupes=False, max_negatives=10)
@@ -35,6 +41,7 @@ def test_load_roboflow_keeps_clean_road_negatives(tmp_path: Path) -> None:
     assert len(pos) == 1
     assert len(pos[0].lines) == 1 and pos[0].lines[0].startswith("0 ")
     assert len(neg) == 1
+    assert neg[0].image.name == "clean_jpg.rf.222.jpg"
     assert neg[0].lines == []
 
 
