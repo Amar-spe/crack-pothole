@@ -1,0 +1,14 @@
+.git/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+datasets/
+local_data/
+runs/
+notebooks/
+tests/
+*.zip
+*.tar.gz
+.env

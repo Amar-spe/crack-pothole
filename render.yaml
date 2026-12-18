@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: beram-crack-pothole
+    runtime: docker
+    plan: free
+    region: singapore
+    autoDeploy: true
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: ENABLE_MOCK_MODEL
+        value: "false"
+      - key: MAX_UPLOAD_BYTES
+        value: "5242880"
+      - key: MAX_IMAGE_DIM
+        value: "2048"
+      - key: RATE_LIMIT_PER_MIN
+        value: "60"
+      - key: DEDUPE_RADIUS_M
+        value: "8.0"
+      - key: DEDUPE_WINDOW_S
+        value: "10.0"
