@@ -80,6 +80,16 @@
 - **NEED FROM ME:** Check `Google Drive -> MyDrive/beram_pothole/runs/road_damage_yolov8n_seg/` (or `test_eval_640/`) for `confusion_matrix.png` (it was skipped when Cell 9 errored) and share it, plus report your **Render URL & phone FPS (`H2`/`H3`)**.
 - **RISKS:** `confusion_matrix.png` is required by the submission checklist—must be added before final tag.
 
+## STATUS 7 (P7 Docs + Submission Audit)
+- **STATUS 7** | 2026-12-18 16:09 IST | 17.85h left
+- **DONE:** Pushed P4 (`84dc52f`) to `origin/main`; wrote `docs/DATASETS.md`, `docs/EXPLAIN.md` (Mermaid architecture + 12 interview Q&As), `docs/DEMO_SCRIPT.md`, and `scripts/check_submission.py` + tests. Holding P7 commits locally for ~17:10 IST 1h push cadence.
+- **HOW:** `docs/DATASETS.md`, `docs/EXPLAIN.md`, `docs/DEMO_SCRIPT.md`, `scripts/check_submission.py`, `tests/test_check_submission.py` | commits `1f988df`, `641e5a0`
+- **WHY:** Automating rubric & auto-reject checks catches missing artifacts (`training/confusion_matrix.png`) early; `EXPLAIN.md` prepares clear answers for round-2 interview questions.
+- **VERIFIED BY:** `node --test` (5/5), `pytest -v` (21/21 in 7.54s), `check_submission.py --live-url http://127.0.0.1:8000` (18/19 files present; `/health`, `/`, `/scanner`, `/tally`, `/predict` all 200 OK).
+- **NEXT:** **P8 (Bonus)** — IndexedDB offline queue, 50m area-health grid overlay, OpenCV face/plate privacy blur, mobile dashboard polish -> push at ~17:10 IST.
+- **NEED FROM ME:** 1) Grab **`confusion_matrix.png`** from Google Drive (`MyDrive/beram_pothole/runs/road_damage_yolov8n_seg/` or `test_eval_640/`). 2) Share your **Render URL & phone FPS (`H2`/`H3`)** once Render finishes building `84dc52f`.
+- **RISKS:** `training/confusion_matrix.png` flagged FAIL in `check_submission.py` until added; `Real road test` & `README` Pending markers clear after `H4`/`H5`.
+
 ## Ideas (Parked)
 - Live FPS counter + auto-lower inference size when FPS < 5
 - Temporal smoothing of masks
