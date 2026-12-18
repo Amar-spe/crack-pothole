@@ -10,6 +10,16 @@
 - **NEED FROM ME:** Execute **H1** now (export Roboflow YOLOv8 `.zip` + run Colab notebook).
 - **RISKS:** Google Drive CRACK500 quota error in Colab (handled gracefully by fallback to DeepCrack + manual upload option).
 
+## STATUS 1
+- **STATUS 1** | 2026-12-18 13:01 IST | 20.98h left
+- **DONE:** Built FastAPI skeleton (`app/config.py`, `app/main.py` with `/health`), runtime/train `requirements*.txt` (no torch in runtime), slim `Dockerfile`, `render.yaml` Blueprint (`region: singapore`), `.env.example`, `README.md` stub, `pyproject.toml`, and `tests/test_health.py`; pushed to `origin/main`.
+- **HOW:** `app/config.py`, `app/main.py`, `Dockerfile`, `render.yaml`, `requirements*.txt`, `tests/test_health.py` | commits `6ea615d`, `90dbe3a`, `9756736`, `d12ea46`
+- **WHY:** Runtime-only image avoids torch/ultralytics bloat (<512 MB RAM); `RENDER_EXTERNAL_URL` auto-populates CORS; `pyproject.toml` ensures reproducible `pytest` imports.
+- **VERIFIED BY:** `.venv\Scripts\python.exe -m pytest -v` (3/3 passed in 0.75s) + staged secret scan clean.
+- **NEXT:** **P2 Phone FPS Spike FIRST** (camera + vendored `onnxruntime-web` Worker + COCO `yolov8n-seg` ONNX at 320 & 416 + COOP/COEP headers + live FPS counter).
+- **NEED FROM ME:** Execute **H2** (connect `Amar-spe/crack-pothole` in Render Blueprint, deploy, and reply with the live `https://*.onrender.com` URL).
+- **RISKS:** Render free Docker build time (~3–5 min) or missing system lib for `cv2` (mitigated with `libglib2.0-0` + `libgomp1` and early deploy now).
+
 ## Ideas (Parked)
 - Live FPS counter + auto-lower inference size when FPS < 5
 - Temporal smoothing of masks
