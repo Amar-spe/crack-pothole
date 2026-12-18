@@ -1,0 +1,346 @@
+{
+  "images": {
+    "img1_bus.jpg": {
+      "width": 480,
+      "height": 640
+    },
+    "img2_zidane.jpg": {
+      "width": 640,
+      "height": 360
+    },
+    "img3_combo.jpg": {
+      "width": 640,
+      "height": 480
+    }
+  },
+  "by_imgsz": {
+    "320": {
+      "img1_bus.jpg": [
+        {
+          "class_id": 5,
+          "class": "bus",
+          "confidence": 0.8992,
+          "bbox": [
+            12.6,
+            136.5,
+            479.2,
+            435.2
+          ],
+          "mask_area_ratio": 0.29623
+        },
+        {
+          "class_id": 0,
+          "class": "person",
+          "confidence": 0.8924,
+          "bbox": [
+            27.3,
+            233.2,
+            137.7,
+            538.8
+          ],
+          "mask_area_ratio": 0.06587
+        },
+        {
+          "class_id": 0,
+          "class": "person",
+          "confidence": 0.8073,
+          "bbox": [
+            131.2,
+            239.4,
+            205.7,
+            510.1
+          ],
+          "mask_area_ratio": 0.03764
+        },
+        {
+          "class_id": 0,
+          "class": "person",
+          "confidence": 0.7347,
+          "bbox": [
+            398.5,
+            225.3,
+            480.0,
+            515.7
+          ],
+          "mask_area_ratio": 0.02432
+        }
+      ],
+      "img2_zidane.jpg": [
+        {
+          "class_id": 0,
+          "class": "person",
+          "confidence": 0.8793,
+          "bbox": [
+            370.1,
+            18.7,
+            576.8,
+            357.0
+          ],
+          "mask_area_ratio": 0.19609
+        },
+        {
+          "class_id": 0,
+          "class": "person",
+          "confidence": 0.8641,
+          "bbox": [
+            63.6,
+            101.0,
+            552.4,
+            355.7
+          ],
+          "mask_area_ratio": 0.25004
+        },
+        {
+          "class_id": 0,
+          "class": "person",
+          "confidence": 0.2647,
+          "bbox": [
+            2.7,
+            300.3,
+            60.0,
+            360.0
+          ],
+          "mask_area_ratio": 0.01349
+        }
+      ],
+      "img3_combo.jpg": [
+        {
+          "class_id": 0,
+          "class": "person",
+          "confidence": 0.7978,
+          "bbox": [
+            15.7,
+            176.6,
+            93.1,
+            404.0
+          ],
+          "mask_area_ratio": 0.03612
+        },
+        {
+          "class_id": 0,
+          "class": "person",
+          "confidence": 0.698,
+          "bbox": [
+            261.8,
+            204.6,
+            319.5,
+            387.2
+          ],
+          "mask_area_ratio": 0.01447
+        },
+        {
+          "class_id": 5,
+          "class": "bus",
+          "confidence": 0.6937,
+          "bbox": [
+            6.3,
+            100.7,
+            317.3,
+            328.9
+          ],
+          "mask_area_ratio": 0.13148
+        },
+        {
+          "class_id": 0,
+          "class": "person",
+          "confidence": 0.6902,
+          "bbox": [
+            88.0,
+            175.0,
+            141.0,
+            381.6
+          ],
+          "mask_area_ratio": 0.02218
+        },
+        {
+          "class_id": 0,
+          "class": "person",
+          "confidence": 0.3939,
+          "bbox": [
+            488.2,
+            24.0,
+            639.2,
+            474.6
+          ],
+          "mask_area_ratio": 0.13162
+        }
+      ]
+    },
+    "416": {
+      "img1_bus.jpg": [
+        {
+          "class_id": 5,
+          "class": "bus",
+          "confidence": 0.885,
+          "bbox": [
+            12.5,
+            136.0,
+            476.3,
+            441.0
+          ],
+          "mask_area_ratio": 0.29175
+        },
+        {
+          "class_id": 0,
+          "class": "person",
+          "confidence": 0.8695,
+          "bbox": [
+            29.0,
+            231.6,
+            146.4,
+            537.3
+          ],
+          "mask_area_ratio": 0.0622
+        },
+        {
+          "class_id": 0,
+          "class": "person",
+          "confidence": 0.8186,
+          "bbox": [
+            130.6,
+            240.3,
+            206.5,
+            508.5
+          ],
+          "mask_area_ratio": 0.03757
+        },
+        {
+          "class_id": 0,
+          "class": "person",
+          "confidence": 0.7721,
+          "bbox": [
+            395.3,
+            230.8,
+            478.8,
+            515.6
+          ],
+          "mask_area_ratio": 0.02409
+        }
+      ],
+      "img2_zidane.jpg": [
+        {
+          "class_id": 0,
+          "class": "person",
+          "confidence": 0.8868,
+          "bbox": [
+            372.8,
+            19.6,
+            577.3,
+            355.3
+          ],
+          "mask_area_ratio": 0.18523
+        },
+        {
+          "class_id": 0,
+          "class": "person",
+          "confidence": 0.8694,
+          "bbox": [
+            60.5,
+            100.3,
+            496.8,
+            355.5
+          ],
+          "mask_area_ratio": 0.23635
+        },
+        {
+          "class_id": 27,
+          "class": "tie",
+          "confidence": 0.2999,
+          "bbox": [
+            216.9,
+            216.8,
+            256.5,
+            356.9
+          ],
+          "mask_area_ratio": 0.01201
+        }
+      ],
+      "img3_combo.jpg": [
+        {
+          "class_id": 5,
+          "class": "bus",
+          "confidence": 0.867,
+          "bbox": [
+            2.6,
+            100.9,
+            317.6,
+            330.7
+          ],
+          "mask_area_ratio": 0.1493
+        },
+        {
+          "class_id": 0,
+          "class": "person",
+          "confidence": 0.8643,
+          "bbox": [
+            17.3,
+            174.6,
+            93.4,
+            404.5
+          ],
+          "mask_area_ratio": 0.03295
+        },
+        {
+          "class_id": 0,
+          "class": "person",
+          "confidence": 0.8291,
+          "bbox": [
+            88.2,
+            181.0,
+            139.5,
+            377.4
+          ],
+          "mask_area_ratio": 0.01896
+        },
+        {
+          "class_id": 0,
+          "class": "person",
+          "confidence": 0.6787,
+          "bbox": [
+            264.7,
+            201.9,
+            319.8,
+            387.2
+          ],
+          "mask_area_ratio": 0.01268
+        },
+        {
+          "class_id": 0,
+          "class": "person",
+          "confidence": 0.5138,
+          "bbox": [
+            353.8,
+            133.9,
+            607.7,
+            474.7
+          ],
+          "mask_area_ratio": 0.13336
+        },
+        {
+          "class_id": 0,
+          "class": "person",
+          "confidence": 0.3717,
+          "bbox": [
+            496.4,
+            26.9,
+            616.1,
+            474.5
+          ],
+          "mask_area_ratio": 0.11187
+        },
+        {
+          "class_id": 0,
+          "class": "person",
+          "confidence": 0.3063,
+          "bbox": [
+            0.1,
+            248.9,
+            28.0,
+            389.0
+          ],
+          "mask_area_ratio": 0.00585
+        }
+      ]
+    }
+  }
+}
