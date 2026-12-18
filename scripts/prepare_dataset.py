@@ -97,12 +97,15 @@ def _extract(zip_path: Path, dest: Path, only: str | None) -> None:
 # --------------------------------------------------------------------------------------------
 # Roboflow (already polygons)
 # --------------------------------------------------------------------------------------------
-def _map_class(name: str):
-    n = name.lower()
+def _map_class(name: str, all_names: list | None = None):
+    n = name.lower().strip()
     if "pothole" in n:
         return 0
     if "crack" in n:
         return 1
+    # Some Roboflow pothole+road exports label pothole class literally as "0"
+    if n == "0" and all_names and any("road" in str(x).lower() for x in all_names):
+        return 0
     return None          # e.g. "road" from the pothole+road dataset is dropped
 
 
@@ -145,7 +148,7 @@ def load_roboflow(
         if (base / "data.yaml").exists():
             n = yaml.safe_load((base / "data.yaml").read_text()).get("names", [])
             names = [n[k] for k in sorted(n)] if isinstance(n, dict) else list(n)
-        cmap = {i: _map_class(str(n)) for i, n in enumerate(names)} if names else {0: 0}
+        cmap = {i: _map_class(str(n), names) for i, n in enumerate(names)} if names else {0: 0}
         print(f"  Roboflow classes in {base.name}: " +
               ", ".join(f"{n!r}->{CLASS_NAMES[cmap[i]] if cmap[i] is not None else 'DROP'}" for i, n in enumerate(names)))
         for split in ("train", "valid", "val", "test"):

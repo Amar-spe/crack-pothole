@@ -62,3 +62,29 @@ def test_load_coco_potholes_converts_polygons(tmp_path: Path) -> None:
     assert len(samples) == 1
     assert samples[0].source == "hf_pothole"
     assert samples[0].lines[0].startswith("0 0.100000 0.100000")
+
+
+def test_load_roboflow_maps_numeric_zero_when_road_present(tmp_path: Path) -> None:
+    rf = tmp_path / "rf_zero_road"
+    (rf / "train" / "images").mkdir(parents=True)
+    (rf / "train" / "labels").mkdir(parents=True)
+    (rf / "data.yaml").write_text("names: ['0', 'road']\n", encoding="utf-8")
+
+    (rf / "train" / "images" / "pothole_img.jpg").write_bytes(b"img")
+    (rf / "train" / "labels" / "pothole_img.txt").write_text(
+        "0 0.1 0.1 0.2 0.1 0.2 0.2\n1 0.0 0.5 1.0 0.5 1.0 1.0\n",
+        encoding="utf-8",
+    )
+    (rf / "train" / "images" / "clean_img.jpg").write_bytes(b"img")
+    (rf / "train" / "labels" / "clean_img.txt").write_text(
+        "1 0.0 0.5 1.0 0.5 1.0 1.0\n",
+        encoding="utf-8",
+    )
+
+    stats = Counter()
+    samples = load_roboflow(rf, random.Random(42), stats, keep_dupes=False, max_negatives=10)
+    pos = [s for s in samples if s.source == "roboflow"]
+    neg = [s for s in samples if s.source == "roboflow_neg"]
+    assert len(pos) == 1
+    assert len(neg) == 1
+    assert neg[0].image.name == "clean_img.jpg"
