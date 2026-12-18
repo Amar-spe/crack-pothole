@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Beram Road Damage — Live Map Dashboard</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    crossorigin=""
+  ></script>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --panel: #111a2e;
+      --border: #1e293b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .brand h1 { margin: 0; font-size: 16px; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #1e293b;
+      color: var(--muted);
+    }
+    .badge.ok { background: #14532d; color: #bbf7d0; }
+    .badge.warn { background: #78350f; color: #fde68a; }
+    .nav { display: flex; gap: 8px; flex-wrap: wrap; }
+    .nav a, .nav button {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-size: 13px;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .nav a.primary { background: #0284c7; border-color: #0369a1; font-weight: 600; }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+      gap: 8px;
+      padding: 8px 14px;
+      background: #0f172a;
+      border-bottom: 1px solid var(--border);
+    }
+    .metric {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+    }
+    .metric span { display: block; font-size: 11px; color: var(--muted); }
+    .metric strong { font-size: 16px; }
+    .main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      min-height: 0;
+    }
+    #map { width: 100%; height: 100%; min-height: 320px; }
+    aside {
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .aside-head {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      font-weight: 700;
+      font-size: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .feed {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .card {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      cursor: pointer;
+    }
+    .card:hover { border-color: var(--accent); }
+    .card-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .sev-minor { color: #facc15; }
+    .sev-moderate { color: #fb923c; }
+    .sev-severe { color: #f87171; }
+    .popup-img {
+      width: 220px;
+      max-width: 100%;
+      border-radius: 6px;
+      margin-bottom: 6px;
+      display: block;
+      background: #000;
+    }
+    .review-row { display: flex; gap: 6px; margin-top: 6px; }
+    .review-row button {
+      flex: 1;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 4px 6px;
+      font-size: 12px;
+      cursor: pointer;
+      background: #f8fafc;
+    }
+    .review-row button.active-ok { background: #dcfce7; border-color: #16a34a; font-weight: 700; }
+    .review-row button.active-wrong { background: #fee2e2; border-color: #dc2626; font-weight: 700; }
+    @media (max-width: 860px) {
+      .main { grid-template-columns: 1fr; grid-template-rows: 55vh auto; }
+      aside { border-left: none; border-top: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>Beram Road Damage Map</h1>
+      <span id="wsBadge" class="badge warn">Connecting...</span>
+    </div>
+    <nav class="nav">
+      <a href="/scanner" class="primary">Open Live Scanner</a>
+      <a href="/health">API Health</a>
+      <a href="/docs">API Docs</a>
+    </nav>
+  </header>
+
+  <section class="metrics">
+    <div class="metric"><span>Total Pins</span><strong id="cntTotal">0</strong></div>
+    <div class="metric"><span>Potholes</span><strong id="cntPothole">0</strong></div>
+    <div class="metric"><span>Cracks</span><strong id="cntCrack">0</strong></div>
+    <div class="metric"><span>Severe</span><strong id="cntSevere">0</strong></div>
+    <div class="metric"><span>Last Push Latency</span><strong id="lastLatency">--</strong></div>
+  </section>
+
+  <main class="main">
+    <div id="map"></div>
+    <aside>
+      <div class="aside-head">
+        <span>Live Feed (No Refresh)</span>
+        <span id="feedHint" style="font-size:11px;color:var(--muted);">Auto-updating</span>
+      </div>
+      <div class="feed" id="feed"></div>
+    </aside>
+  </main>
+
+  <script>
+    const SEVERITY_COLORS = {
+      minor: "#eab308",
+      moderate: "#f97316",
+      severe: "#ef4444",
+    };
+
+    const map = L.map("map").setView([18.5204, 73.8567], 13);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap contributors",
+    }).addTo(map);
+
+    const reportsById = new Map();
+    const markersById = new Map();
+    let maxSeenId = 0;
+    let fittedOnce = false;
+    let ws = null;
+    let reconnectDelayMs = 1000;
+    let heartbeatTimer = null;
+
+    const wsBadge = document.getElementById("wsBadge");
+    const feedEl = document.getElementById("feed");
+    const cntTotal = document.getElementById("cntTotal");
+    const cntPothole = document.getElementById("cntPothole");
+    const cntCrack = document.getElementById("cntCrack");
+    const cntSevere = document.getElementById("cntSevere");
+    const lastLatency = document.getElementById("lastLatency");
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function formatPopupHtml(r) {
+      const ftTag = r.is_field_test
+        ? `<span style="background:#dbeafe;color:#1e40af;padding:1px 6px;border-radius:4px;font-size:11px;font-weight:700;">field-test data</span>`
+        : "";
+      const acc = r.gps_accuracy_m != null ? ` (&plusmn;${Math.round(r.gps_accuracy_m)}m)` : "";
+      const okActive = r.review_status === "correct" ? "active-ok" : "";
+      const wrongActive = r.review_status === "wrong" ? "active-wrong" : "";
+      return `
+        <div style="min-width:210px;font-family:system-ui,sans-serif;font-size:13px;">
+          <img class="popup-img" src="${escapeHtml(r.image_url)}" alt="${escapeHtml(r.damage_type)} mask" />
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+            <strong style="text-transform:uppercase;">${escapeHtml(r.damage_type)}</strong>
+            ${ftTag}
+          </div>
+          <div>Severity: <strong style="text-transform:capitalize;">${escapeHtml(r.severity)}</strong></div>
+          <div>Confidence: ${(r.confidence * 100).toFixed(1)}% &bull; Area: ${(r.mask_area_ratio * 100).toFixed(2)}%</div>
+          <div>Time: ${escapeHtml(new Date(r.detected_at).toLocaleString())}</div>
+          <div>GPS: ${r.latitude.toFixed(6)}, ${r.longitude.toFixed(6)}${acc}</div>
+          <div class="review-row">
+            <button class="${okActive}" onclick="window.reviewReport(${r.id}, 'correct')">Correct</button>
+            <button class="${wrongActive}" onclick="window.reviewReport(${r.id}, 'wrong')">Wrong Alert</button>
+          </div>
+        </div>
+      `;
+    }
+
+    window.reviewReport = async function (id, status) {
+      try {
+        const resp = await fetch(`/reports/${id}/review`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status }),
+        });
+        if (resp.ok) {
+          const data = await resp.json();
+          upsertReport(data.report, false);
+        }
+      } catch (err) {
+        console.error("Review update failed", err);
+      }
+    };
+
+    function updateCounters() {
+      const items = Array.from(reportsById.values());
+      cntTotal.textContent = items.length;
+      cntPothole.textContent = items.filter((x) => x.damage_type === "pothole").length;
+      cntCrack.textContent = items.filter((x) => x.damage_type === "crack").length;
+      cntSevere.textContent = items.filter((x) => x.severity === "severe").length;
+    }
+
+    function renderFeed() {
+      const items = Array.from(reportsById.values()).sort((a, b) => b.id - a.id).slice(0, 60);
+      feedEl.innerHTML = items
+        .map((r) => {
+          const ft = r.is_field_test ? `<span class="badge">field-test data</span>` : "";
+          const rev =
+            r.review_status === "correct"
+              ? `<span class="badge ok">correct</span>`
+              : r.review_status === "wrong"
+              ? `<span class="badge warn">wrong</span>`
+              : "";
+          return `
+            <div class="card" data-id="${r.id}">
+              <div class="card-top">
+                <strong style="text-transform:capitalize;">${escapeHtml(r.damage_type)}</strong>
+                <span class="sev-${escapeHtml(r.severity)}" style="font-weight:700;font-size:12px;text-transform:uppercase;">${escapeHtml(r.severity)}</span>
+              </div>
+              <div style="font-size:12px;color:var(--muted);margin-top:3px;">
+                Conf ${(r.confidence * 100).toFixed(0)}% &bull; ${r.latitude.toFixed(5)}, ${r.longitude.toFixed(5)}
+              </div>
+              <div style="display:flex;gap:4px;margin-top:5px;flex-wrap:wrap;align-items:center;">
+                <span style="font-size:11px;color:var(--muted);">${escapeHtml(new Date(r.detected_at).toLocaleTimeString())}</span>
+                ${ft} ${rev}
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      feedEl.querySelectorAll(".card").forEach((el) => {
+        el.addEventListener("click", () => {
+          const id = Number(el.getAttribute("data-id"));
+          const marker = markersById.get(id);
+          const rep = reportsById.get(id);
+          if (marker && rep) {
+            map.setView([rep.latitude, rep.longitude], Math.max(map.getZoom(), 16));
+            marker.openPopup();
+          }
+        });
+      });
+    }
+
+    function upsertReport(report, isLivePush) {
+      reportsById.set(report.id, report);
+      if (report.id > maxSeenId) maxSeenId = report.id;
+
+      const color = SEVERITY_COLORS[report.severity] || "#38bdf8";
+      let marker = markersById.get(report.id);
+      if (!marker) {
+        marker = L.circleMarker([report.latitude, report.longitude], {
+          radius: report.damage_type === "pothole" ? 9 : 7,
+          color: "#ffffff",
+          weight: 2,
+          fillColor: color,
+          fillOpacity: 0.9,
+        }).addTo(map);
+        markersById.set(report.id, marker);
+      } else {
+        marker.setStyle({ fillColor: color });
+      }
+      marker.bindPopup(formatPopupHtml(report));
+
+      if (isLivePush && report.detected_at) {
+        const ms = Date.now() - Date.parse(report.detected_at);
+        if (!Number.isNaN(ms) && ms >= 0 && ms < 600000) {
+          lastLatency.textContent = `${(ms / 1000).toFixed(2)}s`;
+        }
+        map.panTo([report.latitude, report.longitude]);
+      }
+
+      updateCounters();
+      renderFeed();
+    }
+
+    async function fetchReports(sinceId = 0) {
+      try {
+        const url = sinceId > 0 ? `/reports?since_id=${sinceId}` : "/reports";
+        const resp = await fetch(url);
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const list = data.reports || [];
+        for (const r of list) {
+          upsertReport(r, false);
+        }
+        if (!fittedOnce && list.length > 0) {
+          const coords = list.map((r) => [r.latitude, r.longitude]);
+          map.fitBounds(coords, { padding: [30, 30], maxZoom: 16 });
+          fittedOnce = true;
+        }
+      } catch (err) {
+        console.warn("Polling fallback error:", err);
+      }
+    }
+
+    function connectWebSocket() {
+      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      const wsUrl = `${proto}//${window.location.host}/ws/reports`;
+      ws = new WebSocket(wsUrl);
+
+      ws.onopen = () => {
+        wsBadge.textContent = "Live WS Connected";
+        wsBadge.className = "badge ok";
+        reconnectDelayMs = 1000;
+        fetchReports(maxSeenId);
+        clearInterval(heartbeatTimer);
+        heartbeatTimer = setInterval(() => {
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "ping" }));
+          }
+        }, 25000);
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg.type === "new_report" && msg.report) {
+            upsertReport(msg.report, true);
+          } else if (msg.type === "report_updated" && msg.report) {
+            upsertReport(msg.report, false);
+          }
+        } catch (err) {
+          console.warn("WS message error", err);
+        }
+      };
+
+      ws.onclose = () => {
+        clearInterval(heartbeatTimer);
+        wsBadge.textContent = "Polling Fallback";
+        wsBadge.className = "badge warn";
+        setTimeout(connectWebSocket, reconnectDelayMs);
+        reconnectDelayMs = Math.min(15000, reconnectDelayMs * 1.5);
+      };
+    }
+
+    fetchReports(0);
+    connectWebSocket();
+    setInterval(() => {
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        fetchReports(maxSeenId);
+      }
+    }, 6000);
+  </script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-"""FastAPI application entry point and health checks."""
+"""FastAPI application entry point, routes, WebSocket push, and health checks."""
 
 from __future__ import annotations
 
@@ -6,17 +6,30 @@ import hashlib
 import logging
 import mimetypes
 from pathlib import Path
+from typing import Literal
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from app.config import Settings, get_settings
+from app.dedupe import find_spatial_temporal_duplicate
+from app.realtime import ConnectionManager
+from app.security import SlidingWindowRateLimiter, require_admin_token, validate_and_decode_image
+from app.severity import classify_severity, load_thresholds
+from app.storage import ReportStore, utc_now_iso
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 mimetypes.add_type("application/wasm", ".wasm")
 mimetypes.add_type("application/javascript", ".mjs")
+
+VALID_DAMAGE_TYPES = {"pothole", "crack"}
+
+
+class ReviewPayload(BaseModel):
+    status: Literal["unreviewed", "correct", "wrong"]
 
 
 def configure_logging(level: str) -> None:
@@ -44,9 +57,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     configure_logging(cfg.log_level)
     logger = logging.getLogger("app.main")
 
+    store = ReportStore(database_url=cfg.database_url, sqlite_path=cfg.sqlite_path)
+    store.seed_field_test_if_empty(cfg.field_test_dir)
+    thresholds = load_thresholds(cfg.thresholds_path)
+    ws_manager = ConnectionManager()
+    rate_limiter = SlidingWindowRateLimiter(cfg.rate_limit_per_min)
+
     application = FastAPI(
         title="Beram Road Damage Detection API",
-        version="0.1.0",
+        version="0.2.0",
         description="Real-time pothole and crack segmentation API and dashboard.",
     )
 
@@ -59,6 +78,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     application.state.settings = cfg
+    application.state.store = store
+    application.state.thresholds = thresholds
+    application.state.ws_manager = ws_manager
 
     @application.middleware("http")
     async def isolation_headers(request: Request, call_next) -> Response:
@@ -93,7 +115,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "classes": list(cfg.classes),
             "mock": mock_active,
             "db_backend": cfg.db_backend,
+            "report_count": store.count_reports(),
+            "ws_clients": ws_manager.client_count,
         }
+
+    @application.get("/")
+    @application.get("/dashboard")
+    def dashboard_page() -> FileResponse:
+        """Serve the live Leaflet map dashboard (without COOP/COEP so map tiles load)."""
+        return FileResponse(STATIC_DIR / "dashboard.html", media_type="text/html")
 
     @application.get("/scanner")
     def scanner_page() -> FileResponse:
@@ -105,22 +135,135 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """Serve root-scoped service worker for offline asset/model caching."""
         return FileResponse(STATIC_DIR / "sw.js", media_type="application/javascript")
 
-    @application.get("/", response_class=HTMLResponse)
-    def root() -> str:
-        """Minimal landing page for early deploy smoke verification."""
-        return (
-            "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
-            "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-            "<title>Beram Road Damage API</title></head>"
-            "<body style='font-family:system-ui,sans-serif;max-width:640px;margin:2rem auto;padding:0 1rem'>"
-            "<h1>Beram Real-Time Pothole &amp; Crack Detection</h1>"
-            "<p>Service is running.</p>"
-            "<ul>"
-            "<li><a href='/scanner'>Live Phone Scanner (FPS Spike)</a></li>"
-            "<li><a href='/health'>/health</a></li>"
-            "<li><a href='/docs'>/docs</a></li>"
-            "</ul></body></html>"
+    @application.get("/reports")
+    def list_reports(limit: int = 500, since_id: int = 0) -> dict[str, object]:
+        """Return stored reports (used on initial load and polling fallback)."""
+        capped = max(1, min(limit, 1000))
+        return {"reports": store.list_reports(limit=capped, since_id=max(0, since_id))}
+
+    @application.get("/reports/{report_id}/image")
+    def get_report_image(report_id: int) -> Response:
+        """Serve annotated JPEG image stored with a report."""
+        found = store.get_report_image(report_id)
+        if found is None:
+            raise HTTPException(status_code=404, detail="Report image not found")
+        raw, mime = found
+        return Response(
+            content=raw,
+            media_type=mime,
+            headers={"Cache-Control": "public, max-age=3600"},
         )
+
+    @application.post("/reports")
+    async def create_report(
+        request: Request,
+        image: UploadFile = File(...),
+        idempotency_key: str = Form(...),
+        damage_type: str = Form(...),
+        confidence: float = Form(...),
+        mask_area_ratio: float = Form(...),
+        latitude: float = Form(...),
+        longitude: float = Form(...),
+        device_id: str = Form("phone-web"),
+        gps_accuracy_m: float | None = Form(None),
+        detected_at: str | None = Form(None),
+    ) -> JSONResponse:
+        """Ingest a detected pothole/crack report with 2-layer server dedupe and WS push."""
+        rate_limiter.check(request)
+        dtype = damage_type.strip().lower()
+        if dtype not in VALID_DAMAGE_TYPES:
+            raise HTTPException(status_code=422, detail="damage_type must be 'pothole' or 'crack'")
+        if not (-90.0 <= latitude <= 90.0 and -180.0 <= longitude <= 180.0):
+            raise HTTPException(status_code=422, detail="Invalid latitude/longitude coordinates")
+        if not (0.0 <= confidence <= 1.0):
+            raise HTTPException(status_code=422, detail="confidence must be in [0, 1]")
+
+        raw_bytes = await image.read()
+        _, clean_jpeg, _, _ = validate_and_decode_image(
+            raw_bytes, image.content_type, cfg.max_upload_bytes, cfg.max_image_dim
+        )
+
+        # Layer (b.1): exact idempotency UUID check
+        existing = store.get_by_idempotency_key(idempotency_key.strip())
+        if existing is not None:
+            return JSONResponse(
+                status_code=200,
+                content={"status": "duplicate_idempotent", "created": False, "report": existing},
+            )
+
+        det_iso = detected_at.strip() if detected_at and detected_at.strip() else utc_now_iso()
+        # Layer (b.2): spatial-temporal check per device + class
+        recent = store.get_recent_for_device(device_id.strip(), dtype, limit=25)
+        try:
+            dup = find_spatial_temporal_duplicate(
+                recent_reports=recent,
+                damage_type=dtype,
+                latitude=latitude,
+                longitude=longitude,
+                detected_at=det_iso,
+                radius_m=cfg.dedupe_radius_m,
+                window_s=cfg.dedupe_window_s,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="Invalid detected_at ISO timestamp") from exc
+
+        if dup is not None:
+            return JSONResponse(
+                status_code=200,
+                content={"status": "duplicate_spatial_temporal", "created": False, "report": dup},
+            )
+
+        severity = classify_severity(dtype, mask_area_ratio, thresholds)
+        report, created = store.insert_report(
+            idempotency_key=idempotency_key.strip(),
+            device_id=device_id.strip()[:64],
+            damage_type=dtype,
+            severity=severity,
+            confidence=confidence,
+            mask_area_ratio=mask_area_ratio,
+            latitude=latitude,
+            longitude=longitude,
+            gps_accuracy_m=gps_accuracy_m,
+            detected_at=det_iso,
+            image_bytes=clean_jpeg,
+        )
+        if created:
+            await ws_manager.broadcast_json({"type": "new_report", "report": report})
+        return JSONResponse(
+            status_code=201 if created else 200,
+            content={"status": "created" if created else "duplicate_idempotent", "created": created, "report": report},
+        )
+
+    @application.post("/reports/{report_id}/review")
+    async def review_report(report_id: int, payload: ReviewPayload) -> dict[str, object]:
+        """Mark a pin as correct, wrong, or unreviewed for field-test accounting."""
+        updated = store.update_review_status(report_id, payload.status)
+        if updated is None:
+            raise HTTPException(status_code=404, detail="Report not found")
+        await ws_manager.broadcast_json({"type": "report_updated", "report": updated})
+        return {"status": "ok", "report": updated}
+
+    @application.delete("/admin/reports")
+    def admin_clear_reports(x_admin_token: str | None = Header(default=None)) -> dict[str, object]:
+        """Delete all stored reports (protected by ADMIN_TOKEN)."""
+        require_admin_token(x_admin_token, cfg.admin_token)
+        deleted = store.clear_reports()
+        return {"status": "ok", "deleted": deleted}
+
+    @application.websocket("/ws/reports")
+    async def websocket_reports(ws: WebSocket) -> None:
+        """Real-time report broadcast socket with ping/pong heartbeat."""
+        await ws_manager.connect(ws)
+        await ws.send_json({"type": "hello", "server_time": utc_now_iso()})
+        try:
+            while True:
+                msg = await ws.receive_json()
+                if isinstance(msg, dict) and msg.get("type") == "ping":
+                    await ws.send_json({"type": "pong", "server_time": utc_now_iso()})
+        except WebSocketDisconnect:
+            ws_manager.disconnect(ws)
+        except Exception:
+            ws_manager.disconnect(ws)
 
     logger.info(
         "Initialized app env=%s db=%s model_loaded=%s",
