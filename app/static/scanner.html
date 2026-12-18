@@ -158,6 +158,7 @@
       <option value="wasm" selected>WASM (SIMD+Threads)</option>
       <option value="webgpu">WebGPU (fallback WASM)</option>
     </select>
+    <button id="muteBtn" type="button" title="Toggle audio/vibration cue">Sound: ON</button>
     <button id="toggleBtn" class="primary">Start Camera</button>
   </div>
 
@@ -251,6 +252,37 @@
     let frameId = 0;
     let keepaliveWs = null;
     let keepaliveTimer = null;
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    const muteBtn = document.getElementById("muteBtn");
+    muteBtn.addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      muteBtn.textContent = soundEnabled ? "Sound: ON" : "Sound: OFF";
+    });
+
+    function playAlertCue(damageType) {
+      if (!soundEnabled) return;
+      if (navigator.vibrate) {
+        navigator.vibrate(damageType === "pothole" ? [90, 40, 90] : 80);
+      }
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!audioCtx) audioCtx = new Ctx();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = damageType === "pothole" ? 880 : 660;
+        gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.12);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.13);
+      } catch (_) {}
+    }
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
@@ -433,6 +465,7 @@
             new Date().toISOString()
           );
           for (const rep of confirmed) {
+            playAlertCue(rep.damageType);
             if (!latestGps) {
               logLine.textContent = `Detected ${rep.damageType} — waiting for GPS fix`;
               continue;

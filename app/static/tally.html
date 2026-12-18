@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+  <title>Field-Test Ground Truth Tally — Beram</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --card: #121c30;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 0 0 2rem 0;
+    }
+    .warn-banner {
+      background: #7c2d12;
+      color: #ffedd5;
+      padding: 10px 14px;
+      text-align: center;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .wrap { max-width: 560px; margin: 14px auto; padding: 0 14px; }
+    .card {
+      background: var(--card);
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .count { font-size: 42px; font-weight: 800; text-align: center; margin: 6px 0; }
+    .btn {
+      width: 100%;
+      border: none;
+      border-radius: 10px;
+      padding: 14px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      color: #fff;
+    }
+    .btn-pot { background: #dc2626; }
+    .btn-crk { background: #d97706; }
+    .btn-sub {
+      margin-top: 8px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      padding: 8px;
+      font-size: 13px;
+    }
+    input, textarea {
+      width: 100%;
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 14px;
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="warn-banner">
+    HELPER / POST-WALK VIDEO TALLY ONLY — Never tap while walking near traffic.
+  </div>
+  <div class="wrap">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <h1 style="font-size:18px;margin:0;">Ground-Truth Tally</h1>
+      <a href="/" style="color:var(--accent);text-decoration:none;font-size:14px;">Back to Dashboard</a>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div style="text-align:center;color:var(--muted);font-size:13px;">Potholes Passed</div>
+        <div class="count" id="potCount">0</div>
+        <button class="btn btn-pot" id="potPlus">+1 Pothole</button>
+        <button class="btn btn-sub" id="potMinus">-1 Undo</button>
+      </div>
+      <div class="card">
+        <div style="text-align:center;color:var(--muted);font-size:13px;">Cracks Passed</div>
+        <div class="count" id="crkCount">0</div>
+        <button class="btn btn-crk" id="crkPlus">+1 Crack</button>
+        <button class="btn btn-sub" id="crkMinus">-1 Undo</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <label style="font-size:13px;color:var(--muted);">Walk Distance (meters, target &ge; 500 m)</label>
+      <input type="number" id="distInput" min="0" step="10" value="500" />
+      <label style="font-size:13px;color:var(--muted);display:block;margin-top:10px;">Route / Walk Notes</label>
+      <textarea id="notesInput" rows="2" placeholder="e.g. Morning daylight walk along footpath..."></textarea>
+      <button class="btn" id="saveBtn" style="background:#0284c7;margin-top:12px;">Save Tally</button>
+      <div id="statusMsg" style="font-size:12px;color:var(--muted);margin-top:8px;">Loading saved tally...</div>
+    </div>
+  </div>
+
+  <script>
+    const potCount = document.getElementById("potCount");
+    const crkCount = document.getElementById("crkCount");
+    const distInput = document.getElementById("distInput");
+    const notesInput = document.getElementById("notesInput");
+    const statusMsg = document.getElementById("statusMsg");
+
+    let state = { potholes_passed: 0, cracks_passed: 0 };
+
+    function render() {
+      potCount.textContent = state.potholes_passed;
+      crkCount.textContent = state.cracks_passed;
+    }
+
+    async function save() {
+      statusMsg.textContent = "Saving...";
+      try {
+        const resp = await fetch("/api/tally", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            session_name: "default",
+            potholes_passed: state.potholes_passed,
+            cracks_passed: state.cracks_passed,
+            distance_m: Number(distInput.value || 0),
+            notes: notesInput.value || "",
+          }),
+        });
+        if (resp.ok) {
+          const data = await resp.json();
+          statusMsg.textContent = `Saved (${new Date(data.tally.updated_at).toLocaleTimeString()})`;
+        } else {
+          statusMsg.textContent = "Save failed";
+        }
+      } catch (err) {
+        statusMsg.textContent = `Error: ${err.message}`;
+      }
+    }
+
+    async function load() {
+      try {
+        const resp = await fetch("/api/tally");
+        if (resp.ok) {
+          const data = await resp.json();
+          const t = data.tally;
+          state.potholes_passed = t.potholes_passed || 0;
+          state.cracks_passed = t.cracks_passed || 0;
+          distInput.value = t.distance_m || 500;
+          notesInput.value = t.notes || "";
+          render();
+          statusMsg.textContent = t.updated_at ? `Loaded (${t.updated_at})` : "Ready";
+        }
+      } catch (_) {
+        statusMsg.textContent = "Ready";
+      }
+    }
+
+    document.getElementById("potPlus").onclick = () => { state.potholes_passed += 1; render(); save(); };
+    document.getElementById("potMinus").onclick = () => { state.potholes_passed = Math.max(0, state.potholes_passed - 1); render(); save(); };
+    document.getElementById("crkPlus").onclick = () => { state.cracks_passed += 1; render(); save(); };
+    document.getElementById("crkMinus").onclick = () => { state.cracks_passed = Math.max(0, state.cracks_passed - 1); render(); save(); };
+    document.getElementById("saveBtn").onclick = save;
+
+    load();
+  </script>
+</body>
+</html>

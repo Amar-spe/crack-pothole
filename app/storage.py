@@ -32,6 +32,15 @@ CREATE TABLE IF NOT EXISTS reports (
 );
 CREATE INDEX IF NOT EXISTS idx_reports_received_at ON reports(received_at DESC);
 CREATE INDEX IF NOT EXISTS idx_reports_device_type ON reports(device_id, damage_type, received_at DESC);
+CREATE TABLE IF NOT EXISTS tallies (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_name TEXT NOT NULL UNIQUE,
+    potholes_passed INTEGER NOT NULL DEFAULT 0,
+    cracks_passed INTEGER NOT NULL DEFAULT 0,
+    distance_m REAL NOT NULL DEFAULT 0.0,
+    notes TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+);
 """
 
 POSTGRES_SCHEMA = """
@@ -55,6 +64,15 @@ CREATE TABLE IF NOT EXISTS reports (
 );
 CREATE INDEX IF NOT EXISTS idx_reports_received_at ON reports(received_at DESC);
 CREATE INDEX IF NOT EXISTS idx_reports_device_type ON reports(device_id, damage_type, received_at DESC);
+CREATE TABLE IF NOT EXISTS tallies (
+    id SERIAL PRIMARY KEY,
+    session_name TEXT NOT NULL UNIQUE,
+    potholes_passed INTEGER NOT NULL DEFAULT 0,
+    cracks_passed INTEGER NOT NULL DEFAULT 0,
+    distance_m DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    notes TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+);
 """
 
 
@@ -418,3 +436,95 @@ class ReportStore:
         if inserted:
             logger.info("Seeded %d field-test reports from %s", inserted, geojson_path)
         return inserted
+
+    def upsert_tally(
+        self,
+        *,
+        session_name: str = "default",
+        potholes_passed: int = 0,
+        cracks_passed: int = 0,
+        distance_m: float = 0.0,
+        notes: str = "",
+    ) -> dict[str, Any]:
+        """Insert or update ground-truth walk tally counts."""
+        now_iso = utc_now_iso()
+        pot = max(0, int(potholes_passed))
+        crk = max(0, int(cracks_passed))
+        dist = max(0.0, float(distance_m))
+        clean_notes = notes.strip()[:500]
+        clean_session = (session_name.strip() or "default")[:64]
+
+        if self.backend == "postgres":
+            with self._connect_postgres() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        INSERT INTO tallies (session_name, potholes_passed, cracks_passed, distance_m, notes, updated_at)
+                        VALUES (%s, %s, %s, %s, %s, %s)
+                        ON CONFLICT (session_name) DO UPDATE SET
+                            potholes_passed = EXCLUDED.potholes_passed,
+                            cracks_passed = EXCLUDED.cracks_passed,
+                            distance_m = EXCLUDED.distance_m,
+                            notes = EXCLUDED.notes,
+                            updated_at = EXCLUDED.updated_at
+                        RETURNING session_name, potholes_passed, cracks_passed, distance_m, notes, updated_at
+                        """,
+                        (clean_session, pot, crk, dist, clean_notes, now_iso),
+                    )
+                    row = cur.fetchone()
+                conn.commit()
+                return dict(row)
+
+        with self._connect_sqlite() as conn:
+            conn.execute(
+                """
+                INSERT INTO tallies (session_name, potholes_passed, cracks_passed, distance_m, notes, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(session_name) DO UPDATE SET
+                    potholes_passed = excluded.potholes_passed,
+                    cracks_passed = excluded.cracks_passed,
+                    distance_m = excluded.distance_m,
+                    notes = excluded.notes,
+                    updated_at = excluded.updated_at
+                """,
+                (clean_session, pot, crk, dist, clean_notes, now_iso),
+            )
+            conn.commit()
+            row = conn.execute(
+                "SELECT session_name, potholes_passed, cracks_passed, distance_m, notes, updated_at "
+                "FROM tallies WHERE session_name = ?",
+                (clean_session,),
+            ).fetchone()
+            return dict(row)
+
+    def get_tally(self, session_name: str = "default") -> dict[str, Any]:
+        """Fetch ground-truth tally session (or return zeroed default)."""
+        clean_session = (session_name.strip() or "default")[:64]
+        if self.backend == "postgres":
+            with self._connect_postgres() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT session_name, potholes_passed, cracks_passed, distance_m, notes, updated_at "
+                        "FROM tallies WHERE session_name = %s",
+                        (clean_session,),
+                    )
+                    row = cur.fetchone()
+                    if row:
+                        return dict(row)
+        else:
+            with self._connect_sqlite() as conn:
+                row = conn.execute(
+                    "SELECT session_name, potholes_passed, cracks_passed, distance_m, notes, updated_at "
+                    "FROM tallies WHERE session_name = ?",
+                    (clean_session,),
+                ).fetchone()
+                if row:
+                    return dict(row)
+        return {
+            "session_name": clean_session,
+            "potholes_passed": 0,
+            "cracks_passed": 0,
+            "distance_m": 0.0,
+            "notes": "",
+            "updated_at": None,
+        }

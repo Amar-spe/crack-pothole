@@ -33,6 +33,14 @@ class ReviewPayload(BaseModel):
     status: Literal["unreviewed", "correct", "wrong"]
 
 
+class TallyPayload(BaseModel):
+    session_name: str = "default"
+    potholes_passed: int = 0
+    cracks_passed: int = 0
+    distance_m: float = 0.0
+    notes: str = ""
+
+
 def configure_logging(level: str) -> None:
     """Configure application-wide structured logging."""
     logging.basicConfig(
@@ -139,6 +147,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def scanner_page() -> FileResponse:
         """Serve the cross-origin-isolated mobile camera & ORT Web scanner."""
         return FileResponse(STATIC_DIR / "scanner.html", media_type="text/html")
+
+    @application.get("/tally")
+    def tally_page() -> FileResponse:
+        """Serve separate ground-truth walk tally route for helper or post-walk counting."""
+        return FileResponse(STATIC_DIR / "tally.html", media_type="text/html")
+
+    @application.get("/api/tally")
+    def get_tally(session_name: str = "default") -> dict[str, object]:
+        """Return saved ground-truth tally counts."""
+        return {"tally": store.get_tally(session_name)}
+
+    @application.post("/api/tally")
+    def save_tally(payload: TallyPayload) -> dict[str, object]:
+        """Save ground-truth tally counts."""
+        saved = store.upsert_tally(
+            session_name=payload.session_name,
+            potholes_passed=payload.potholes_passed,
+            cracks_passed=payload.cracks_passed,
+            distance_m=payload.distance_m,
+            notes=payload.notes,
+        )
+        return {"status": "ok", "tally": saved}
 
     @application.get("/sw.js")
     def service_worker() -> FileResponse:
