@@ -1,0 +1,62 @@
+{
+  "gpu_320": {
+    "device": "0",
+    "imgsz": 320,
+    "ms_per_frame": 11.0,
+    "fps_model": 90.6,
+    "fps_end_to_end": 74.4,
+    "preprocess": 0.6,
+    "inference": 8.5,
+    "postprocess": 2.0
+  },
+  "cpu_320": {
+    "device": "cpu",
+    "imgsz": 320,
+    "ms_per_frame": 40.4,
+    "fps_model": 24.8,
+    "fps_end_to_end": 23.4,
+    "preprocess": 0.7,
+    "inference": 36.0,
+    "postprocess": 3.7
+  },
+  "gpu_416": {
+    "device": "0",
+    "imgsz": 416,
+    "ms_per_frame": 11.8,
+    "fps_model": 84.4,
+    "fps_end_to_end": 70.4,
+    "preprocess": 0.9,
+    "inference": 8.9,
+    "postprocess": 2.1
+  },
+  "cpu_416": {
+    "device": "cpu",
+    "imgsz": 416,
+    "ms_per_frame": 61.3,
+    "fps_model": 16.3,
+    "fps_end_to_end": 15.7,
+    "preprocess": 1.3,
+    "inference": 54.6,
+    "postprocess": 5.4
+  },
+  "gpu_640": {
+    "device": "0",
+    "imgsz": 640,
+    "ms_per_frame": 11.5,
+    "fps_model": 86.8,
+    "fps_end_to_end": 71.8,
+    "preprocess": 0.6,
+    "inference": 8.8,
+    "postprocess": 2.1
+  },
+  "cpu_640": {
+    "device": "cpu",
+    "imgsz": 640,
+    "ms_per_frame": 150.9,
+    "fps_model": 6.6,
+    "fps_end_to_end": 6.5,
+    "preprocess": 2.2,
+    "inference": 142.2,
+    "postprocess": 6.5
+  }
+}
