@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
+import json
 import logging
 import mimetypes
 from pathlib import Path
@@ -242,6 +245,85 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """Return stored reports (used on initial load and polling fallback)."""
         capped = max(1, min(limit, 1000))
         return {"reports": store.list_reports(limit=capped, since_id=max(0, since_id))}
+
+    @application.get("/reports/export.geojson")
+    def export_reports_geojson(limit: int = 1000) -> Response:
+        """Export stored road damage reports as an RFC 7946 GeoJSON FeatureCollection."""
+        rows = store.list_reports(limit=max(1, min(limit, 5000)))
+        fc = {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "id": r["id"],
+                    "geometry": {"type": "Point", "coordinates": [r["longitude"], r["latitude"]]},
+                    "properties": {
+                        "id": r["id"],
+                        "damage_type": r["damage_type"],
+                        "severity": r["severity"],
+                        "confidence": r["confidence"],
+                        "mask_area_ratio": r["mask_area_ratio"],
+                        "gps_accuracy_m": r["gps_accuracy_m"],
+                        "detected_at": r["detected_at"],
+                        "received_at": r["received_at"],
+                        "review_status": r["review_status"],
+                        "is_field_test": r["is_field_test"],
+                        "image_url": r["image_url"],
+                    },
+                }
+                for r in rows
+            ],
+        }
+        return Response(
+            content=json.dumps(fc, indent=2),
+            media_type="application/geo+json",
+            headers={"Content-Disposition": 'attachment; filename="beram_road_damage.geojson"'},
+        )
+
+    @application.get("/reports/export.csv")
+    def export_reports_csv(limit: int = 1000) -> Response:
+        """Export stored road damage reports as UTF-8 CSV."""
+        rows = store.list_reports(limit=max(1, min(limit, 5000)))
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(
+            [
+                "id",
+                "damage_type",
+                "severity",
+                "confidence",
+                "mask_area_ratio",
+                "latitude",
+                "longitude",
+                "gps_accuracy_m",
+                "detected_at",
+                "review_status",
+                "is_field_test",
+                "image_url",
+            ]
+        )
+        for r in rows:
+            writer.writerow(
+                [
+                    r["id"],
+                    r["damage_type"],
+                    r["severity"],
+                    r["confidence"],
+                    r["mask_area_ratio"],
+                    r["latitude"],
+                    r["longitude"],
+                    r["gps_accuracy_m"],
+                    r["detected_at"],
+                    r["review_status"],
+                    r["is_field_test"],
+                    r["image_url"],
+                ]
+            )
+        return Response(
+            content=buf.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="beram_road_damage.csv"'},
+        )
 
     @application.get("/reports/{report_id}/image")
     def get_report_image(report_id: int) -> Response:

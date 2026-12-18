@@ -111,6 +111,20 @@ def test_reports_create_dedupe_ws_and_review(tmp_path: Path) -> None:
         ws_upd = ws.receive_json()
         assert ws_upd["type"] == "report_updated"
 
+    # 5b. GeoJSON and CSV exports contain the stored report
+    gj = client.get("/reports/export.geojson")
+    assert gj.status_code == 200
+    gj_data = gj.json()
+    assert gj_data["type"] == "FeatureCollection"
+    assert len(gj_data["features"]) == 1
+    assert gj_data["features"][0]["properties"]["damage_type"] == "pothole"
+
+    csv_resp = client.get("/reports/export.csv")
+    assert csv_resp.status_code == 200
+    lines = csv_resp.text.strip().splitlines()
+    assert len(lines) == 2
+    assert "pothole,moderate" in lines[1]
+
     # 6. Admin delete requires valid token
     assert client.delete("/admin/reports").status_code == 401
     assert client.delete("/admin/reports", headers={"X-Admin-Token": "wrong"}).status_code == 401
