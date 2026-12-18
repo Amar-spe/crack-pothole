@@ -5,9 +5,12 @@ __pycache__/
 venv/
 .venv/
 env/
+.pytest_cache/
 
-# Data & large files (keep best.pt if <100MB or use link)
-data/
+# Data & large files (keep data/field_test/ tracked; ignore raw datasets)
+data/*
+!data/field_test/
+local_data/
 datasets/
 *.zip
 *.tar.gz
@@ -19,3 +22,4 @@ runs/
 .DS_Store
 Thumbs.db
 *.env
+!.env.example
