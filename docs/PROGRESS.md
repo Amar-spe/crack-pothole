@@ -60,6 +60,16 @@
 - **NEED FROM ME:** Let Colab **H1** finish (~25–35 min) and deploy **H2** on Render (`Amar-spe/crack-pothole`) when ready so you can test phone FPS (**H3**).
 - **RISKS:** `/predict` stays in `503` safety mode until P4 loads trained `best_*.onnx` weights.
 
+## STATUS 6 (P6 Field-Test Tooling)
+- **STATUS 6** | 2026-12-18 14:09 IST | 19.84h left
+- **DONE:** Built `/tally` helper ground-truth counter + DB persistence (`tallies` table), Web Audio + vibration cues on detection in `/scanner` (with mute button), `scripts/export_field_test.py` (GeoJSON + JPEGs for startup seeding), and `scripts/generate_field_test_report.py` (`docs/FIELD_TEST.md`). Holding `git push` for ~14:15 IST 1h window.
+- **HOW:** `app/static/tally.html`, `app/storage.py`, `app/main.py`, `app/static/scanner.html`, `scripts/export_field_test.py`, `scripts/generate_field_test_report.py`, `tests/test_tally_and_field_export.py` | commits `c3d4500`, `95a1f69`
+- **WHY:** Separate `/tally` route keeps the walker from tapping a phone near traffic; audio/haptic cue avoids looking down at the screen while walking.
+- **VERIFIED BY:** `node --test` (5/5 passed) + `pytest -v` (19/19 passed in 6.71s); `uvicorn` live on `http://127.0.0.1:8000`.
+- **NEXT:** **P4** (swap in `training_outputs.zip` as soon as you share it) -> **P7** (`docs/DATASETS.md`, `docs/EXPLAIN.md`, `docs/DEMO_SCRIPT.md`, `scripts/check_submission.py`) -> 1h `git push`.
+- **NEED FROM ME:** Confirm whether Colab Cells 10–16 produced `training_outputs.zip` (check `Downloads` or `MyDrive/beram_pothole/`). If Cell 10–16 didn't run after Cell 9 errored, run the Cell 9 recovery snippet + Cells 10–16 now!
+- **RISKS:** Make sure `results.png` and `confusion_matrix.png` are inside `training_outputs.zip` before P4.
+
 ## Ideas (Parked)
 - Live FPS counter + auto-lower inference size when FPS < 5
 - Temporal smoothing of masks
