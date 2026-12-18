@@ -37,10 +37,15 @@ flowchart LR
 6. **What the Metrics Mean Per Class**
    - **Mask mAP@50 (`76.8%` pothole, `64.4%` crack at 416):** Both classes clear the `>= 50%` requirement (`pothole` exceeds the `65%` strong mark).
    - **Mask mAP@50-95 (`38.6%` pothole, `25.3%` crack):** Averaged across IoU thresholds `0.50..0.95`. Thin 1–15 px cracks lose IoU rapidly for even a 1–2 px shift on YOLOv8's 1/4-resolution mask prototype grid (`104x104` at `416`), explaining why crack `mAP@50-95` is naturally lower than pothole.
+7. **Privacy Blur, Offline IndexedDB Queue & Area Health Grid (P8)**
+   - **Server-side privacy blur (`app/privacy.py`):** Applies OpenCV Haar cascades (`frontalface_default`, `profileface`, `russian_plate_number`) with strong Gaussian blur to detected ROIs before saving JPEG bytes in `POST /reports`.
+   - **IndexedDB persistence (`report_queue.js`):** Stores pending `{idempotencyKey, imageBlob, GPS}` records in browser IndexedDB across page reloads/dead zones and drains automatically on `online` events.
+   - **50 m Area Health grid (`dashboard.html`):** Aggregates non-wrong detections into ~50 m × 50 m weighted-severity cells (`minor=1`, `moderate=3`, `severe=6`) rather than claiming exact road-centerline geometry.
 
 ## 3. Honest Limitations
 - Single-class dataset labels (pothole images have unlabeled cracks; crack tiles lack potholes).
 - Close-up crack tile domain differs from forward-angled walking camera footage.
+- Classical OpenCV Haar cascades for face/plate blur are fast on CPU (<30 ms) and zero-dependency, but have lower recall on extreme angles, oblique/Indian plates, or heavy motion blur.
 - Mobile GPS accuracy is typically `5–15 m`; pins are labeled with GPS accuracy warnings when `> 50 m`.
 - Free Render disk is ephemeral: Postgres `BYTEA` persists across restarts (30-day free expiry); SQLite mode seeds committed field-test reports from `data/field_test/` on empty startup.
 
