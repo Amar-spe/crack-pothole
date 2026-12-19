@@ -10,6 +10,7 @@ Real-time road pothole and crack instance segmentation system (`pothole`, `crack
 - **Helper Ground-Truth Tally:** https://beram-crack-pothole.onrender.com/tally
 - **Exports:** `/reports/export.geojson` & `/reports/export.csv`
 - **API Health:** `/health` | **OpenAPI Docs:** `/docs`
+- **Demo Video (Real Road Walk):** [demo/demo_video.mp4](demo/demo_video.mp4)
 
 ## Datasets & Licences
 | Dataset | Class | Licence | Why Used |
